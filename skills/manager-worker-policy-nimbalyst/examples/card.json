@@ -1,0 +1,10 @@
+{
+  "id": "document-index",
+  "goal": "根据给定文档生成一个相对链接目录，不修改原文。",
+  "risk": "low",
+  "kind": "implementation",
+  "inputs": ["README.md", "references/"],
+  "outputs": ["docs-index.md"],
+  "acceptance": ["目录覆盖给定文档，所有相对链接指向实际文件。"],
+  "stopConditions": ["输入文件读不到、输出文件已存在或需要修改原文时，停止并报告。"]
+}

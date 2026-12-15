@@ -1,0 +1,17 @@
+Please help me set up "AI Keypad" on Windows (a floating panel for viewing and controlling my chats in Claude, Codex and Nimbalyst). I am not comfortable with computer settings, so please use plain words and give me one step at a time.
+
+What the keypad detected:
+- Keypad version: {version}, Windows: {windows}, interface language: {language}
+- Apps: {apps}
+- Usage display: {quota}
+- Items that are not ready: {missing}
+
+A red question row opens the chat so I can answer there. For Nimbalyst, the keypad can switch to the corresponding project window. I choose the conversation and handle approvals within Nimbalyst.
+
+Please do this:
+@docsUrl. First read the guide: {docsUrl}
+@. Only deal with the "items that are not ready". If everything is ready, just tell me how to use it and do not change anything.
+@. Before changing any settings file, tell me which file you will change and how, wait for my OK, and back it up first.
+@. Do not read, show, or ask me to send passwords, keys or sign-in credential files (for example .credentials.json or auth.json). If I need to sign in, let me do it myself in the official app.
+@. Do not click "Approve" or "Always allow" for me, and do not loosen any permission setting.
+@. When you are done, ask me to look at the keypad and confirm that the item now shows correctly.

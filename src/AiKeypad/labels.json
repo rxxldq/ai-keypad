@@ -1,0 +1,17 @@
+{
+  "Claude": {
+    "approve": ["Allow once", "Allow", "允许一次", "仅允许一次", "仅此一次允许", "允许"],
+    "approveSession": ["Allow for this session", "Allow for this chat", "Allow for this task", "允许本次会话", "在本次会话中允许", "本次会话允许"],
+    "approveAlways": ["Always allow", "始终允许", "总是允许"],
+    "reject": ["Deny", "拒绝"]
+  },
+  "Codex": {
+    "approve": ["Allow once", "允许一次", "仅允许一次"],
+    "approveSession": ["Allow this conversation", "Allow for this chat", "Allow for this session", "允许此对话", "允许本次对话"],
+    "approveAlways": ["Always allow", "始终允许", "总是允许"],
+    "reject": ["Deny", "拒绝"]
+  },
+  "Nimbalyst": {
+    "approve": ["Allow Once"], "approveSession": ["Session"], "approveAlways": ["Always"], "reject": ["Deny"]
+  }
+}

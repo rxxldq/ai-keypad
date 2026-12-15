@@ -1,0 +1,59 @@
+{
+  "applications": [
+    {
+      "id": "claude",
+      "displayName": "Claude",
+      "packageFamily": "Claude_pzs8sxrjxfjjc",
+      "imageContains": "\\WindowsApps\\Claude_",
+      "imageSuffix": "\\app\\Claude.exe",
+      "capabilities": "Conversations, Quota, Projects, OpenLinks, Direct, Dispatch",
+      "documentTitles": ["Claude Code", "Claude"]
+    },
+    {
+      "id": "codex",
+      "displayName": "Codex",
+      "packageFamily": "OpenAI.Codex_2p2nqsd0c76g0",
+      "imageContains": "\\WindowsApps\\OpenAI.Codex_",
+      "imageSuffix": "\\app\\ChatGPT.exe",
+      "capabilities": "Conversations, Quota, Projects, OpenLinks, Direct, Dispatch",
+      "documentTitles": ["Codex", "ChatGPT"]
+    },
+    {
+      "id": "nimbalyst",
+      "displayName": "Nimbalyst",
+      "uninstallNamePrefix": "Nimbalyst ",
+      "imageSuffix": "\\Nimbalyst\\Nimbalyst.exe",
+      "paths": ["%LOCALAPPDATA%\\Programs\\Nimbalyst\\Nimbalyst.exe"],
+      "capabilities": "Conversations, Projects, OpenLinks, Dispatch, NewProject",
+      "shortcuts": { "newsession": [17, 78] },
+      "documentTitles": ["Nimbalyst"]
+    },
+    {
+      "id": "deepseek-harness",
+      "displayName": "DeepSeek Harness",
+      "paths": ["%LOCALAPPDATA%\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe"]
+    },
+    {
+      "id": "copilot",
+      "displayName": "Microsoft Copilot",
+      "paths": ["%ProgramFiles(x86)%\\Microsoft\\Copilot\\Application\\{version}\\copilotapp.exe"]
+    },
+    {
+      "id": "vscode",
+      "displayName": "VS Code",
+      "paths": ["%LOCALAPPDATA%\\Programs\\Microsoft VS Code\\Code.exe", "%ProgramFiles%\\Microsoft VS Code\\Code.exe"]
+    },
+    {
+      "id": "cursor",
+      "displayName": "Cursor",
+      "paths": ["%LOCALAPPDATA%\\Programs\\cursor\\Cursor.exe"]
+    }
+  ],
+  "manualBlockedPrograms": {
+    "terminal": ["cmd.exe", "powershell.exe", "pwsh.exe", "WindowsTerminal.exe", "wt.exe", "conhost.exe", "OpenConsole.exe", "bash.exe", "sh.exe", "zsh.exe", "wsl.exe", "ubuntu.exe", "mintty.exe", "wezterm-gui.exe", "alacritty.exe", "kitty.exe", "ConEmu.exe", "ConEmu64.exe", "Cmder.exe", "Tabby.exe", "hyper.exe", "putty.exe", "ttermpro.exe", "SecureCRT.exe", "claude.exe", "codex.exe"],
+    "browser": ["chrome.exe", "chrome_proxy.exe", "msedge.exe", "msedge_proxy.exe", "firefox.exe", "waterfox.exe", "librewolf.exe", "opera.exe", "opera_gx.exe", "brave.exe", "vivaldi.exe", "arc.exe", "chromium.exe", "zen.exe", "browser.exe", "thorium.exe", "iexplore.exe", "Tor Browser.exe"],
+    "passwordManager": ["1Password.exe", "1Password-BrowserSupport.exe", "Bitwarden.exe", "KeePass.exe", "KeePassXC.exe", "KeePassX.exe", "Dashlane.exe", "LastPass.exe", "NordPass.exe", "KeeperPasswordManager.exe", "Enpass.exe", "RoboForm.exe", "Proton Pass.exe", "PasswordSafe.exe", "SafeInCloud.exe"],
+    "remoteDesktop": ["mstsc.exe", "msrdc.exe", "RdClient.Windows.exe", "WindowsApp.exe", "RemoteDesktop.exe", "AnyDesk.exe", "TeamViewer.exe", "RustDesk.exe", "Parsec.exe", "vncviewer.exe", "remoting_host.exe", "QuickAssist.exe", "RemoteHelp.exe", "Splashtop.exe"],
+    "keypad": ["AiKeypad.exe", "CodexMicro.Windows.exe"]
+  }
+}

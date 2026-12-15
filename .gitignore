@@ -1,0 +1,13 @@
+# build output and local files
+**/bin/
+**/obj/
+.artifacts/
+dist*/
+/build.local.json
+/scripts/release-check.local.json
+.vs/
+*.user
+*.nupkg
+*.snupkg
+.DS_Store
+**/__pycache__/

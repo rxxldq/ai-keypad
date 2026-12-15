@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "turnId": "example-turn-2",
+  "promptHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "kind": "continuation",
+  "reason": "用户要求继续同一阶段，范围风险与验收条件均未变化",
+  "priorTurnId": "example-turn-1",
+  "taskId": "document-index",
+  "phaseId": "index-1",
+  "scopeUnchanged": true,
+  "riskUnchanged": true,
+  "acceptanceUnchanged": true,
+  "executorUnchanged": true,
+  "toolsUnchanged": true
+}

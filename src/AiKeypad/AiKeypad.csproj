@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings><AssemblyName>AiKeypad</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../../assets/AiKeypad.ico</ApplicationIcon>
+    <StartupObject>AiKeypad.Program</StartupObject>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- Precompiled code starts hot; profile-guided re-instrumentation only costs processor time in the first minutes. -->
+    <TieredPGO>false</TieredPGO>
+    <Company>rxxldq</Company>
+    <Product>AI Keypad</Product>
+    <Copyright>© 2026 rxxldq. Portions © 2026 gantrol. GPL-3.0-only.</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="System" /><Using Include="System.Collections.Generic" /><Using Include="System.Linq" />
+    <Using Include="System.Threading" /><Using Include="System.Threading.Tasks" /><Using Include="System.IO" />
+    <InternalsVisibleTo Include="AiKeypad.Tests" />
+    <Content Include="labels.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="apps.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../skills/**/*" LinkBase="skills" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../LICENSE;../../NOTICE" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="apps.json;labels.json;strings-zh.json;strings-en.json;prompt-setup-zh.txt;prompt-setup-en.txt;prompt-skill-zh.txt;prompt-skill-en.txt" />
+  </ItemGroup>
+</Project>

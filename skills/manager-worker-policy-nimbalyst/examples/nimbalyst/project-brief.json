@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "status": "confirmed",
+  "answersSource": "user",
+  "goal": "为已有文档生成相对链接索引。",
+  "requirementsSummary": "读取给定文档，仅生成索引，保留原文。",
+  "acceptanceCriteria": ["所有给定文档均有链接，链接可定位，原文无改动。"],
+  "importance": "normal",
+  "priority": "balanced",
+  "urgency": "normal",
+  "agentTier": "manager-decides",
+  "deadline": "用户未指定日期",
+  "agentAssignments": {}
+}

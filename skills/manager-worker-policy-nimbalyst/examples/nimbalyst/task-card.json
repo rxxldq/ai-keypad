@@ -1,0 +1,23 @@
+{
+  "id": "document-index",
+  "workflowVersion": 1,
+  "phaseId": "index-1",
+  "status": "active",
+  "goal": "为给定文档生成索引，保留原文。",
+  "risk": "low",
+  "kind": "implementation",
+  "inputs": ["references/"],
+  "outputs": ["docs-index.md"],
+  "acceptance": ["相对链接指向实际文件，原文无改动。"],
+  "stopConditions": ["输入不可读或输出已存在时，停止并报告。"],
+  "executionPlan": {
+    "mode": "worker",
+    "reason": "现有文档范围明确，可由有界工作者独立完成并核对",
+    "deliverable": "docs-index.md 与链接核对结果"
+  },
+  "solution": {
+    "method": "existing-project",
+    "reason": "沿用现有文档和相对链接结构，无需增加新的依赖",
+    "sources": ["references/"]
+  }
+}

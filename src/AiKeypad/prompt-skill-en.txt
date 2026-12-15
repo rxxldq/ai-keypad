@@ -1,0 +1,11 @@
+Please install a skill for {host}: https://github.com/rxxldq/{repo}
+It teaches an AI to split a big task up, hand the parts to different models, and have them check each other.
+
+Please do this:
+@. First read the repository's README and tell me in two or three plain sentences what it will change, then ask whether I want to install it.
+@. Follow the Windows install steps in the README. If the target folder already exists, tell me first and do not overwrite or delete it.
+@. If git or Node is missing, tell me what is missing and which official site to get it from. Do not download it from anywhere else yourself.
+@. Install only this skill. Do not change my own rule files, settings, permissions or the way you answer me. If it conflicts with my existing rules, tell me first and follow mine.
+@. {setting}
+@. If the installed config.json has no start setting (an older version), tell me and do not add anything else yourself.
+@. When it is installed, tell me whether I need to reopen the session, a sentence I can use to try it, and how to uninstall it.

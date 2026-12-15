@@ -17,6 +17,8 @@ internal static class RepoFiles
     }
     internal static string Text(string relative) => File.ReadAllText(Path.Combine(Root(), relative.Replace('/', Path.DirectorySeparatorChar)));
     internal static string[] PublicList() => File.ReadAllLines(Path.Combine(Root(), "scripts", "public-files.txt")).Where(l => l.Trim().Length > 0).ToArray();
+    internal static IEnumerable<string> GalleryNames(string language) =>
+        new[] { "list", "progress", "approval", "newchat", "guide" }.Select(view => $"shot-{view}-{language}");
 }
 
 public sealed class Release1CheckScriptTests
@@ -75,6 +77,21 @@ public sealed class Release1CheckScriptTests
 
 public sealed class Release1PublicFilesTests
 {
+    [Theory]
+    [InlineData("en")]
+    [InlineData("zh")]
+    public void GalleryImagesAreListedForPublicExport(string language)
+    {
+        var listed = RepoFiles.PublicList();
+        var export = RepoFiles.Text("scripts/export-public.ps1");
+        foreach (var name in RepoFiles.GalleryNames(language))
+        {
+            var file = $"docs/images/{name}.png";
+            Assert.Contains(file, listed);
+            Assert.Contains($"'{file}'", export);
+        }
+    }
+
     [Fact]
     public void EverySourceAndTestFileIsListedAndNothingListedIsMissing()
     {
@@ -92,7 +109,7 @@ public sealed class Release1PublicFilesTests
         Assert.DoesNotContain("scripts/release-check.local.json", listed);
     }
     [Fact]
-    public void TheLocalWordListIsIgnoredByGitAndTheExporterKnowsTheTwoImagesOnly()
+    public void TheLocalWordListIsIgnoredByGitAndTheExporterNamesImagesExplicitly()
     {
         Assert.Contains("/scripts/release-check.local.json", RepoFiles.Text(".gitignore").Replace("\r", "").Split('\n'));
         var export = RepoFiles.Text("scripts/export-public.ps1");
@@ -172,6 +189,25 @@ public sealed class Release1LinksAndDocsTests
 
 public sealed class Release1ReadmeTests
 {
+    [Theory]
+    [InlineData("README.md", "en", "## Screenshots", "## First-time setup")]
+    [InlineData("README.zh-CN.md", "zh", "## 截图", "## 第一次使用")]
+    public void ReadmesShowTheirOwnGalleryInTwoColumnsBeforeSetup(string file, string language, string heading, string setup)
+    {
+        var readme = RepoFiles.Text(file).Replace("\r", "");
+        var start = readme.IndexOf(heading + "\n", StringComparison.Ordinal);
+        var end = readme.IndexOf(setup + "\n", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start, file + " gallery must precede setup");
+        var gallery = readme[(start + heading.Length)..end];
+        var rows = gallery.Split('\n').Where(line => line.StartsWith('|')).ToArray();
+        Assert.NotEmpty(rows);
+        Assert.All(rows, row => Assert.Equal(3, row.Count(c => c == '|')));
+        var links = Regex.Matches(gallery, @"!\[[^\]]+\]\(docs/images/(shot-[\w-]+)\.png\)")
+            .Select(match => match.Groups[1].Value);
+        Assert.Equal(RepoFiles.GalleryNames(language), links);
+        Assert.DoesNotContain(language == "en" ? "-zh.png" : "-en.png", readme);
+    }
+
     // The words each document uses for things on screen must be the words the program shows in that language.
     private static readonly (string File, string Table, string[] Names)[] Menus =
     [
@@ -223,6 +259,25 @@ public sealed class Release1ReadmeTests
 [Collection("Presentation")]
 public sealed class Release1ImageTests
 {
+    [Theory]
+    [InlineData("en")]
+    [InlineData("zh")]
+    public void TheReadmeGalleryHasFiveImagesWithTransparentCorners(string language)
+    {
+        RenderGallery(language);
+        foreach (var name in RepoFiles.GalleryNames(language))
+        {
+            var file = name + ".png";
+            var rendered = Path.Combine(RepoFiles.Root(), ".artifacts", "ui", "readme", file);
+            Verify(rendered, "render " + name);
+            var path = Path.Combine(RepoFiles.Root(), "docs", "images", file);
+            if (Environment.GetEnvironmentVariable("AIKEYPAD_WRITE_README_IMAGES") == "1")
+                File.Copy(rendered, path, true);
+            Assert.True(File.Exists(path), "missing gallery image: " + name);
+            Verify(path, "published " + name);
+        }
+    }
+
     // Invented content only: nothing here comes from a real conversation.
     private static class Sample
     {
@@ -270,6 +325,72 @@ public sealed class Release1ImageTests
         });
         return path;
     }
+
+    private static void RenderGallery(string language) => PresentationTests.Sta(() =>
+    {
+        var english = language == "en";
+        var previousLanguage = Loc.Choice;
+        var previousTheme = Theme.Current.Id;
+        var previousMotion = Motion.Override;
+        Motion.Override = false;
+        Loc.Choose(english ? UiLanguage.English : UiLanguage.Chinese);
+        Theme.Apply("green");
+        try
+        {
+            var panel = Sample.Panel(english);
+            panel.Groups = [panel.Groups[0] with { Assignments = [] }];
+            panel.Render();
+            var root = PresentationTests.RenderRoot(panel, panel.Width + 22);
+            PresentationTests.Layout(root);
+            Save("list", root);
+
+            ToggleDetails("Claude:report");
+            Save("progress", root);
+
+            ToggleDetails("Claude:report");
+            panel.Target = new(1, TargetApp.Codex);
+            panel.ForegroundHandle = () => 1;
+            panel.VerifyApproval = (_, _, _) => Task.FromResult(true);
+            panel.Render();
+            PresentationTests.Layout(root);
+            ToggleDetails("Codex:pricing");
+            var options = PresentationTests.Tree(root).OfType<Button>().Where(button => button.Tag is KeyAction).ToArray();
+            Assert.Equal(4, options.Length);
+            Assert.All(options, button => Assert.True(button.IsEnabled));
+            Save("approval", root);
+
+            ToggleDetails("Codex:pricing");
+            panel.Target = new(1, TargetApp.Claude);
+            panel.Render();
+            var menuRoot = Answer3Tests.RenderNewChatOverlay(panel, root);
+            var apps = PresentationTests.Tree(panel.NewChatMenuContent!).OfType<TextBlock>().Select(text => text.Text);
+            Assert.Equal(new[] { "Claude", "Codex", "Nimbalyst" }, apps);
+            Save("newchat", menuRoot);
+            panel.CloseNewChatMenu();
+
+            var guide = new GuideView(new FakeGuideHost { Detected = GuideFixture.Facts() }, GuideLinks.Public, "1.0.0", "Windows 11");
+            guide.Show(GuidePage.HowTo);
+            PresentationTests.Save($"shot-guide-{language}", guide, "readme");
+
+            void ToggleDetails(string key)
+            {
+                var row = PresentationTests.Tree(panel).OfType<Button>()
+                    .Single(button => button.DataContext is Conversation chat && chat.Key == key && button.Tag is Button);
+                ((Button)row.Tag).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PresentationTests.Layout(root);
+            }
+        }
+        finally
+        {
+            Loc.Choose(previousLanguage);
+            Theme.Apply(previousTheme);
+            Motion.Override = previousMotion;
+        }
+
+        void Save(string view, FrameworkElement visual) =>
+            PresentationTests.SaveRendered($"shot-{view}-{language}", visual, "readme");
+    });
+
     private static BitmapSource Decode(string path)
     {
         using var stream = File.OpenRead(path); var frame = new PngBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
@@ -293,8 +414,6 @@ public sealed class Release1ImageTests
         foreach (var english in new[] { true, false })
         {
             var rendered = Render(english); var name = english ? "panel-en.png" : "panel-zh.png"; Verify(rendered, "render " + name);
-            if (Environment.GetEnvironmentVariable("AIKEYPAD_WRITE_README_IMAGES") == "1")
-            { var target = Path.Combine(RepoFiles.Root(), "docs", "images"); Directory.CreateDirectory(target); File.Copy(rendered, Path.Combine(target, name), true); }
             Verify(Path.Combine(RepoFiles.Root(), "docs", "images", name), "committed " + name);
         }
     }

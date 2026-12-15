@@ -26,6 +26,14 @@ AI 小键盘是 Windows 上的一个小悬浮面板。它显示 Claude、Codex �
 
 程序没有用付费证书签名，所以 Windows 可能弹出“已保护你的电脑”。这是小型开源工具的正常情况。如果压缩包确实来自本项目自己的发布页，选“更多信息”，再选“仍要运行”。也可以拿它和发布页里同放的 `SHA256SUMS.txt` 核对。
 
+## 截图
+
+| | |
+| --- | --- |
+| ![对话列表显示等待批准、运行中和已完成的对话](docs/images/shot-list-zh.png)<br>一眼看到哪些对话在等你批准、正在运行或已经完成。 | ![展开周报草稿，显示计划步骤](docs/images/shot-progress-zh.png)<br>展开一条对话，查看计划和进度。 |
+| ![Codex 批准列表显示四个选项](docs/images/shot-approval-zh.png)<br>在 Codex 批准列表里查看四个选项。 | ![新对话菜单显示 Claude、Codex 和 Nimbalyst](docs/images/shot-newchat-zh.png)<br>选择应用，开启新对话。 |
+| ![新手教程第三页「平时这样用」](docs/images/shot-guide-zh.png)<br>新手教程第三页介绍常用操作。 | |
+
 ## 第一次使用
 
 教程有四页，每页都很短。中途关掉，以后就不会再自动弹出；想再看，点右上角的齿轮，在设置里选「新手教程」。托盘菜单也能打开。

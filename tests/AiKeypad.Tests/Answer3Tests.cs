@@ -149,22 +149,10 @@ public sealed class Answer3Tests
                 Theme.Apply(palette.Id);
                 var view = Panel(count);
                 var panel = PresentationTests.RenderRoot(view, view.Width + 22);
-                var canvas = new Canvas { Width = panel.Width };
-                var root = new Grid { Width = panel.Width };
-                root.Children.Add(panel);
-                root.Children.Add(canvas);
-                PresentationTests.Layout(root);
-                var trigger = NewChatButton(view);
-                Click(trigger);
+                var root = RenderNewChatOverlay(view, panel);
                 var menu = Assert.IsAssignableFrom<Border>(Menu(view));
                 var rows = Rows(view);
                 Assert.All(rows, row => Assert.Equal(34, row.Height));
-                menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                var anchor = trigger.TranslatePoint(new Point(), root);
-                Canvas.SetLeft(menu, Math.Min(anchor.X, root.Width - menu.DesiredSize.Width));
-                Canvas.SetTop(menu, anchor.Y - menu.DesiredSize.Height);
-                canvas.Children.Add(menu);
-                PresentationTests.Layout(root);
                 var menuColors = Assert.IsType<LinearGradientBrush>(menu.Background).GradientStops.Select(stop => stop.Color);
                 foreach (var row in rows)
                 {
@@ -178,7 +166,6 @@ public sealed class Answer3Tests
                     Assert.True(label.DesiredSize.Width <= width + .6);
                 }
                 PresentationTests.SaveRendered($"{prefix}-{palette.Id}-{count}-apps", root, "answer3");
-                canvas.Children.Clear();
                 view.CloseNewChatMenu();
             }
         }
@@ -189,6 +176,25 @@ public sealed class Answer3Tests
             Motion.Override = null;
         }
     });
+
+    internal static Grid RenderNewChatOverlay(PanelView view, FrameworkElement panel)
+    {
+        var canvas = new Canvas { Width = panel.Width };
+        var root = new Grid { Width = panel.Width };
+        root.Children.Add(panel);
+        root.Children.Add(canvas);
+        PresentationTests.Layout(root);
+        var trigger = NewChatButton(view);
+        Click(trigger);
+        var menu = Assert.IsAssignableFrom<Border>(Menu(view));
+        menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var anchor = trigger.TranslatePoint(new Point(), root);
+        Canvas.SetLeft(menu, Math.Min(anchor.X, root.Width - menu.DesiredSize.Width));
+        Canvas.SetTop(menu, anchor.Y - menu.DesiredSize.Height);
+        canvas.Children.Add(menu);
+        PresentationTests.Layout(root);
+        return root;
+    }
 
     internal static PanelView Panel(int count)
     {

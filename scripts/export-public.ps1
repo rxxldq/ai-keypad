@@ -8,6 +8,13 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+$publicImages = @(
+    'docs/images/panel-en.png','docs/images/panel-zh.png',
+    'docs/images/shot-list-en.png','docs/images/shot-progress-en.png','docs/images/shot-approval-en.png',
+    'docs/images/shot-newchat-en.png','docs/images/shot-guide-en.png',
+    'docs/images/shot-list-zh.png','docs/images/shot-progress-zh.png','docs/images/shot-approval-zh.png',
+    'docs/images/shot-newchat-zh.png','docs/images/shot-guide-zh.png'
+)
 
 function Assert-EmptyOutput {
     if (Test-Path -LiteralPath $Output) {
@@ -37,8 +44,8 @@ function Assert-ListedFiles([string] $folder, [string] $relative) {
 function Test-PublicFile([string] $relative) {
     if ($relative -cin '.gitattributes','.gitignore','build.ps1','Directory.Build.props','global.json','LICENSE','NOTICE','NuGet.Config',
         'README.md','README.zh-CN.md','SOURCE.md','Version.props','assets/AiKeypad.ico',
-        'docs/images/panel-en.png','docs/images/panel-zh.png',
         'scripts/export-public.ps1','scripts/generate-icon.ps1','scripts/public-files.txt','scripts/release-check.ps1') { return $true }
+    if ($relative -cin $publicImages) { return $true }
     if ($relative -cmatch '^skills/(manager-worker-policy|manager-worker-policy-nimbalyst)/(?:[^/]+/)*(?:LICENSE|[^/]+\.(?:md|json|cjs))$') { return $true }
     if ($relative -cmatch '^docs/quota-setup[^/]*\.md$') { return $true }
     return $relative -cmatch '^(?:src/AiKeypad|tests/AiKeypad\.Tests)/(?!bin/|obj/)(?:[^/]+/)*[^/]+\.(?:cs|xaml|json|txt|csproj|manifest)$'
@@ -194,8 +201,8 @@ try {
             '-p:PublishReadyToRun=true', '-p:PublishTrimmed=false', '-p:PublishSingleFile=false', '-p:SatelliteResourceLanguages=zh-Hans', '-p:DebugType=none', '-p:DebugSymbols=false')
     } finally { Pop-Location }
 
-    foreach ($file in 'LICENSE','SOURCE.md','README.md','README.zh-CN.md','docs/quota-setup.md','docs/quota-setup.en.md','docs/images/panel-en.png','docs/images/panel-zh.png') {
-        if ($file -like 'docs/images/*' -and -not $listed.Contains($file)) { continue }
+    $publicDocs = @('LICENSE','SOURCE.md','README.md','README.zh-CN.md','docs/quota-setup.md','docs/quota-setup.en.md')
+    foreach ($file in $publicDocs + @($publicImages | Where-Object { $listed.Contains($_) })) {
         $target = Join-Path $publish $file
         New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
         Copy-Item -LiteralPath (Join-Path $source $file) -Destination $target

@@ -5,6 +5,16 @@ build.ps1
 Directory.Build.props
 docs/images/panel-en.png
 docs/images/panel-zh.png
+docs/images/shot-list-en.png
+docs/images/shot-progress-en.png
+docs/images/shot-approval-en.png
+docs/images/shot-newchat-en.png
+docs/images/shot-guide-en.png
+docs/images/shot-list-zh.png
+docs/images/shot-progress-zh.png
+docs/images/shot-approval-zh.png
+docs/images/shot-newchat-zh.png
+docs/images/shot-guide-zh.png
 docs/quota-setup.en.md
 docs/quota-setup.md
 global.json

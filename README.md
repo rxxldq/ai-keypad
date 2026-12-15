@@ -26,6 +26,14 @@ The first start opens a short tutorial. You can open it again any time from the 
 
 The program is not signed with a paid certificate, so Windows SmartScreen may say it protected your PC. This is expected for a small open-source tool. Choose More info, then Run anyway, if you downloaded the zip from the project's own release page above. You can compare the file with `SHA256SUMS.txt` published next to it.
 
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Chat list with waiting, running, and completed chats](docs/images/shot-list-en.png)<br>See which chats are waiting, running, or finished. | ![Weekly report expanded to show its plan](docs/images/shot-progress-en.png)<br>Expand a chat to see its plan and progress. |
+| ![Codex approval with four choices](docs/images/shot-approval-en.png)<br>Review the four choices for a pending Codex approval. | ![New chat menu with Claude, Codex, and Nimbalyst](docs/images/shot-newchat-en.png)<br>Choose an app to start a new chat. |
+| ![Everyday use, page three of the tutorial](docs/images/shot-guide-en.png)<br>Find the controls you’ll use most on page three of the tutorial. | |
+
 ## First-time setup
 
 The tutorial has four short pages. Closing it at any point means it will not open by itself again; open it again from Settings (the gear at the top right) or the tray menu.

@@ -125,7 +125,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -Output dist-next
 
 ## 署名与许可
 
-© 2026 rxxldq。基于 gantrol 的 Codex Micro Monitor，© 2026 gantrol。本软件免费，按 [GPL-3.0-only](LICENSE) 发布，不提供担保。根据 GPL-3.0 第 7(e) 条，「AI 小键盘」的名称和图标归 rxxldq，不随许可授权。见 [SOURCE.md](SOURCE.md) 和 [NOTICE](NOTICE)。
+© 2026 rxxldq（Haozhe Zhang）。基于 gantrol 的 Codex Micro Monitor，© 2026 gantrol。本软件免费，按 [GPL-3.0-only](LICENSE) 发布，不提供担保。根据 GPL-3.0 第 7(e) 条，「AI 小键盘」的名称和图标归 rxxldq，不随许可授权。见 [SOURCE.md](SOURCE.md) 和 [NOTICE](NOTICE)。
 
 - [网站](https://rxxldq.club/)
 - [GitHub](https://github.com/rxxldq)

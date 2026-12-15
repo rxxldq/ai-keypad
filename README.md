@@ -125,7 +125,7 @@ This runs all tests, then publishes a self-contained win-x64 build into `dist-ne
 
 ## Credits and license
 
-© 2026 rxxldq. Based on Codex Micro Monitor, © 2026 gantrol. Free software under [GPL-3.0-only](LICENSE), with no warranty. The AI Keypad name and icon belong to rxxldq and are excluded from the license grant under GPL-3.0 section 7(e). See [SOURCE.md](SOURCE.md) and [NOTICE](NOTICE).
+© 2026 rxxldq (Haozhe Zhang). Based on Codex Micro Monitor, © 2026 gantrol. Free software under [GPL-3.0-only](LICENSE), with no warranty. The AI Keypad name and icon belong to rxxldq and are excluded from the license grant under GPL-3.0 section 7(e). See [SOURCE.md](SOURCE.md) and [NOTICE](NOTICE).
 
 - [Website](https://rxxldq.club/)
 - [GitHub](https://github.com/rxxldq)

@@ -324,7 +324,7 @@ public sealed class Stage6dTests
             Assert.DoesNotContain(Loc.Get("guide.about.feedback"), GuideFixture.Texts(three));
             Assert.Contains(Loc.Get("guide.about.feedback"), GuideFixture.Texts(four));
             Assert.Contains(Loc.Get("guide.about.copyright"), GuideFixture.Texts(four));
-            Assert.Equal("1.0.0", GuideView.VersionText()); Assert.Contains("1.0.0", GuideFixture.Texts(three)); Assert.Contains("GPL-3.0", GuideFixture.Texts(three));
+            Assert.Equal("1.0.1", GuideView.VersionText()); Assert.Contains("1.0.0", GuideFixture.Texts(three)); Assert.Contains("GPL-3.0", GuideFixture.Texts(three));
         });
     }
     [Fact]

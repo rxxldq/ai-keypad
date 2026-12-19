@@ -158,7 +158,7 @@ public sealed class Fix5PresentationTests
     private sealed class UnexpectedRefresh : IQuotaRefreshRunner
     {
         internal int Calls;
-        public Task<bool> RunAsync(CancellationToken cancellationToken)
+        public Task<bool> RunAsync(bool manual, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Calls);
             return Task.FromResult(false);

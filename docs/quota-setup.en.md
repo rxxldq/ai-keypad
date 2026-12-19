@@ -8,7 +8,7 @@ By default, AI Keypad reads quota numbers that are already available locally. Th
 | Claude | Quota numbers from the Claude Code status line. | Follow the opt-in steps below. | When using Claude Code in a terminal. |
 | Nimbalyst and others | Use the underlying Claude or Codex account. | No separate setup. | As the corresponding provider updates. |
 
-Values older than 30 minutes turn gray and show their age. Values disappear once their reset time passes. API-key billing accounts do not display subscription quota.
+Values with a reset time turn gray after 30 minutes and disappear at the reset time. A fresh window with zero usage and no reset time shows 100% remaining and an unknown reset time. Other windows without a reset time show no percentage. API-key billing accounts do not display subscription quota.
 
 ## Show Claude usage
 
@@ -22,4 +22,6 @@ Choose **Restore Claude status line** and confirm to undo the keypad’s change.
 
 Set `quotaSnapshotPath` in `%LOCALAPPDATA%\AiKeypad\settings.json` to the path of a local JSON snapshot. For each account, the keypad tries the app’s local source when the snapshot is missing or has no current usage window for that account. A snapshot contains a `claude` or `codex` object with `five_hour`, `seven_day`, `updated_at`, `resets.five_hour`, and `resets.seven_day`. Percentages are usage. Timestamps are Unix seconds.
 
-`quotaRefreshScript` defaults to empty. To opt in to a trusted local Node.js module, supply its full path. The module exports `snapshot`, which receives `{renew:false}`. It can run when Claude or Codex is visible. Calls are at least 60 seconds apart and time out after 20 seconds. The module controls what it reads and whether it accesses the network. Reading an existing file requires no Node.js installation.
+`quotaRefreshScript` defaults to empty. **Refresh usage** then rereads local data without Node.js. To opt in to a trusted local Node.js module, supply its full path. The module exports `snapshot`, which receives `minAgeSeconds` (240 for automatic refresh, 30 for manual refresh) and a `renew` callback. The callback runs `claude auth status --json` once when Claude credentials have expired, with a 10-second timeout and no model request.
+
+With Claude or Codex visible, the script refreshes automatically every five minutes. A known reset can trigger refresh on the next one-minute check. Automatic attempts are at least 60 seconds apart. Manual attempts can run after 30 seconds, or use the result of an attempt already in progress. The script times out after 30 seconds and controls what it reads and whether it accesses the network.

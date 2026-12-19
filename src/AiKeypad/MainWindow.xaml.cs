@@ -90,7 +90,7 @@ public partial class MainWindow : Window, IDisposable
         }, SetStatus);
         _view.RunPresentation = change => Safe.Fire(() => ChangePresentationAsync(change), SetStatus);
         _view.ForegroundHandle = WindowsForeground.GetForegroundWindow; _view.Settings = ToggleSettings; _view.OpenConversation = OpenConversation; _view.OpenProject = p => Safe.Fire(async () => SetStatus((await _open.OpenProjectAsync(p.App, "", p)).Status), SetStatus);
-        _view.Launcher = ShowLauncher; _view.Work = ShowWork; _view.RefreshQuota = () => Safe.Fire(_quotaRefresh.RefreshNowAsync, SetStatus);
+        _view.Launcher = ShowLauncher; _view.Work = ShowWork; _view.RefreshQuota = () => Safe.Fire(RefreshQuotaAsync, SetStatus);
         _view.Minimize = () => _windowState.Minimize(SavePosition);
         _view.ClosePanel = () => ExitRequested?.Invoke();
         _view.PresentationChanged = PresentationChanged; _view.Resized = () => Fit();
@@ -219,6 +219,19 @@ public partial class MainWindow : Window, IDisposable
         _view.Projects = s.Projects.Where(p => _apps.Has(p.App, AppCapability.Projects)).ToImmutableArray();
     private void ShowQuotas(QuotaSnapshot s) =>
         _view.Quotas = s with { Accounts = s.Accounts.Where(a => _apps.Has(a.App, AppCapability.Quota)).ToImmutableArray() };
+
+    private async Task RefreshQuotaAsync()
+    {
+        _view.RefreshingQuota = true;
+        try
+        {
+            var result = await _quotaRefresh.RefreshNowAsync();
+            if (_disposed) return;
+            ShowQuotas(result.Snapshot);
+            if (_view.CanRefreshQuota) SetStatus(result.Status(_apps.Visible));
+        }
+        finally { _view.RefreshingQuota = false; }
+    }
     private void ConversationChanged(ConversationSnapshot s) => Dispatch(() =>
     { ShowConversations(s); _launcher?.RefreshRecommendations(); _guide?.Refresh(); _renders.Request(); });
     private void ProjectsChanged(ProjectSnapshot s) => Dispatch(() =>
@@ -300,6 +313,7 @@ public partial class MainWindow : Window, IDisposable
     private void PresentationChanged()
     {
         if (!_initialized || _disposed) return;
+        _view.AnimateQuotaRefresh = IsPresented;
         if (!IsPresented) { _view.CloseApproval(); _view.CloseNewChatMenu(); }
         ScheduleAppScan();
         SaveSettings(Settings with { ConversationsCollapsed = _view.State.Collapsed });

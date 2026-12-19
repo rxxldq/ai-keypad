@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace AiKeypad;
 
@@ -56,6 +57,17 @@ internal sealed class PanelView : StackPanel
     internal Action<string?>? Work { get; set; }
     internal Action<bool>? Launcher { get; set; }
     internal Action? RefreshQuota { get; set; }
+    private bool _refreshingQuota, _animateQuotaRefresh;
+    internal bool RefreshingQuota
+    {
+        get => _refreshingQuota;
+        set { if (_refreshingQuota != value) { _refreshingQuota = value; UpdateQuotaRefreshButton(); } }
+    }
+    internal bool AnimateQuotaRefresh
+    {
+        set { if (_animateQuotaRefresh != value) { _animateQuotaRefresh = value; UpdateQuotaRefreshButton(); } }
+    }
+    internal bool CanRefreshQuota => Apps.Any(app => app.Has(AppCapability.Quota));
     internal Action? Minimize { get; set; }
     internal Action? ClosePanel { get; set; }
     internal Action? PresentationChanged { get; set; }
@@ -83,7 +95,7 @@ internal sealed class PanelView : StackPanel
     private FrameworkElement? _quotaView;
     private Grid? _titleBar;
     private TextBlock? _title;
-    private Button? _gearButton, _minimizeButton, _closeButton;
+    private Button? _refreshButton, _gearButton, _minimizeButton, _closeButton;
     private int _titleLanguage = -1;
     private QuotaSnapshot? _lastQuotas;
     private int _quotaLanguage;
@@ -288,20 +300,26 @@ internal sealed class PanelView : StackPanel
             _title = SoftUi.Text("", 12, "InkSecondary");
             _title.Margin = new(0, 0, 4, 0);
             AutomationProperties.SetLiveSetting(_title, AutomationLiveSetting.Polite);
+            _refreshButton = SoftUi.TitleButton("refresh", RequestQuotaRefresh);
+            var icon = (FrameworkElement)_refreshButton.Content;
+            icon.RenderTransformOrigin = new(.5, .5);
+            icon.RenderTransform = new RotateTransform();
             _gearButton = SoftUi.TitleButton("gear", () => Settings?.Invoke());
             _minimizeButton = SoftUi.TitleButton("minimize", () => Minimize?.Invoke());
             _closeButton = SoftUi.TitleButton("close", () => ClosePanel?.Invoke());
-            _titleBar = SoftUi.Columns([-1, 26, 26, 26], _title, _gearButton, _minimizeButton, _closeButton);
+            _titleBar = SoftUi.Columns([-1, 26, 26, 26, 26], _title, _refreshButton, _gearButton, _minimizeButton, _closeButton);
             _titleBar.Height = TitleHeight;
             _titleBar.Margin = new(CaptionInset, 0, 0, TitleGap);
         }
         if (_titleLanguage != Loc.Version)
         {
             _titleLanguage = Loc.Version;
+            NameTitleButton(_refreshButton!, Loc.Get("quota.refresh"));
             NameTitleButton(_gearButton!, Loc.Get("settings.title"));
             NameTitleButton(_minimizeButton!, Loc.Get("titlebar.minimize"));
             NameTitleButton(_closeButton!, Loc.Get("titlebar.close"));
         }
+        UpdateQuotaRefreshButton();
         var title = Notice.Length == 0 ? Loc.Get("app.name") : Notice;
         var toolTip = Notice.Length == 0 ? null : title;
         var titleBlock = _title!;
@@ -314,6 +332,24 @@ internal sealed class PanelView : StackPanel
                 UIElementAutomationPeer.CreatePeerForElement(titleBlock)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }
         return _titleBar;
+    }
+
+    private void RequestQuotaRefresh()
+    {
+        if (CanRefreshQuota && !RefreshingQuota) RefreshQuota?.Invoke();
+    }
+
+    private void UpdateQuotaRefreshButton()
+    {
+        if (_refreshButton is not { Content: FrameworkElement { RenderTransform: RotateTransform rotation } icon } button) return;
+        button.IsEnabled = CanRefreshQuota && !RefreshingQuota;
+        AutomationProperties.SetItemStatus(button, RefreshingQuota ? Loc.Get("quota.refreshing") : "");
+        var spinning = RefreshingQuota && _animateQuotaRefresh && Motion.Enabled;
+        icon.Opacity = RefreshingQuota && !spinning ? .55 : 1;
+        if (spinning == rotation.HasAnimatedProperties) return;
+        rotation.BeginAnimation(RotateTransform.AngleProperty, spinning
+            ? new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = RepeatBehavior.Forever }
+            : null);
     }
 
     private static void NameTitleButton(Button button, string name)
@@ -365,7 +401,7 @@ internal sealed class PanelView : StackPanel
             if (age.Length > 0 && account?.Stale != true) weekly = "";
             var footer = SoftUi.Columns([-1, 0], SoftUi.Text(age, 11, "Secondary"), SoftUi.RightText(weekly, 11, "Secondary"));
             footer.ColumnDefinitions[1].Width = GridLength.Auto;
-            var box = SoftUi.Stack(heading, bar, footer); box.Cursor = Cursors.Hand; box.MouseLeftButtonUp += (_, e) => { e.Handled = true; RefreshQuota?.Invoke(); };
+            var box = SoftUi.Stack(heading, bar, footer); box.Cursor = Cursors.Hand; box.MouseLeftButtonUp += (_, e) => { e.Handled = true; RequestQuotaRefresh(); };
             box.ToolTip = Loc.Format("quota.details", account?.FiveHourRemaining?.ToString("0") ?? "?",
                 account?.WeeklyRemaining?.ToString("0") ?? "?",
                 account?.FiveHourResets?.ToLocalTime().ToString("M/d HH:mm") ?? Loc.Get("common.unknown"),

@@ -83,6 +83,6 @@ public sealed class GeneralFix1SourceTests
     private sealed class CountRefresh : IQuotaRefreshRunner
     {
         internal int Calls { get; private set; }
-        public Task<bool> RunAsync(CancellationToken cancellationToken) { Calls++; return Task.FromResult(true); }
+        public Task<bool> RunAsync(bool manual, CancellationToken cancellationToken) { Calls++; return Task.FromResult(true); }
     }
 }

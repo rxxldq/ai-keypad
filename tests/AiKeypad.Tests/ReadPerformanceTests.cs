@@ -140,6 +140,6 @@ public sealed class ReadPerformanceTests(ITestOutputHelper output)
 
     private sealed class NoRunner : IQuotaRefreshRunner
     {
-        public Task<bool> RunAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("Read-only fixture");
+        public Task<bool> RunAsync(bool manual, CancellationToken cancellationToken) => throw new InvalidOperationException("Read-only fixture");
     }
 }

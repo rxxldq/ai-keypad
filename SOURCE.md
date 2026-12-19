@@ -1,6 +1,6 @@
 # Source and modifications
 
-AI Keypad is a modified version of **Codex Micro Monitor** by gantrol (<https://github.com/gantrol/codex-micro-monitor>), version 1.0.5, commit `87b8951`. Both the original and this work are released under the GNU General Public License v3.0 only (GPL-3.0-only); see [LICENSE](LICENSE). Modified on 2026-12-14.
+AI Keypad is a modified version of **Codex Micro Monitor** by gantrol (<https://github.com/gantrol/codex-micro-monitor>), version 1.0.5, commit `87b8951`. Both the original and this work are released under the GNU General Public License v3.0 only (GPL-3.0-only); see [LICENSE](LICENSE). Modified on 2026-12-19.
 
 ## What was kept from the original
 

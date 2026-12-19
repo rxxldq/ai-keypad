@@ -16,7 +16,7 @@ Optionally it also shows which AI is doing which part of a big task (a "roles" v
 
 ## Download and open
 
-1. Download `AiKeypad-1.0.0-win-x64.zip` from the [latest release](https://github.com/rxxldq/ai-keypad/releases/latest) of this project.
+1. Download `AiKeypad-1.0.1-win-x64.zip` from the [latest release](https://github.com/rxxldq/ai-keypad/releases/latest) of this project.
 2. Right-click the zip, choose Extract All, and pick a folder you will keep, for example a folder in your Documents. Do not run it from inside the zip.
 3. Open the extracted folder and double-click `AiKeypad.exe`.
 
@@ -88,6 +88,8 @@ Open-ended questions appear for up to 24 hours after a turn ends, or until you o
 In Claude and Codex, the round arrow on a row marked Needs approval expands Allow once, Allow for this chat, Always allow and Decline. They are enabled after the foreground window passes the chat check. Review the request before approving. Always allow creates a rule you can undo in the AI app. The arrow on other rows expands an available plan or assignment record.
 
 The panel shows the five-hour percentage and bar plus the weekly percentage. Hover for both remaining amounts and reset times. A stale or unreadable value gets a short notice. Idle rows have no status label. Open Settings from the gear to change colors, language, apps or where the keypad appears.
+
+Click **Refresh usage** next to the gear, or click a usage card, to refresh the visible apps. The default setup rereads local data. An optional refresh script can check every five minutes and run `claude auth status --json` once if Claude's credentials have expired, without sending a model request. See [Quota display](docs/quota-setup.en.md).
 
 ## Start, quit, autostart, uninstall
 

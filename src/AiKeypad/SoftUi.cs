@@ -252,6 +252,7 @@ internal static class SoftUi
         ["fold"]="M6,15 L12,9 L18,15", ["open"]="M6,9 L12,15 L18,9", ["hand"]="M12,4 L12,13 M12,18.5 L12,19", ["run"]="M12,3.5 A8.5,8.5 0 1 0 20.5,12", ["err"]="M12,4 L2.8,20 L21.2,20 Z M12,10.5 L12,14.5 M12,17.2 L12,17.3", ["idle"]="M7,12 L17,12", ["more"]="M9,6 L15,12 L9,18", ["wait"]="M19.5,12 A7.5,7.5 0 1 1 4.5,12 A7.5,7.5 0 1 1 19.5,12",
         ["back"]="M4,12 A8,8 0 1 0 12,4 Q8,4 5.5,7.2 M4.5,3.5 L4.5,8 L9,8 M12,8 L12,12.5 L15,14.3", ["dir"]="M5.5,5 L9.5,5 L11.5,7.5 L18.5,7.5 Q20.5,7.5 20.5,9.5 L20.5,17 Q20.5,19 18.5,19 L5.5,19 Q3.5,19 3.5,17 L3.5,7 Q3.5,5 5.5,5 Z",
         ["gear"]=KeycapIcon.GearOutline, ["radio"]="M17,12 A5,5 0 1 1 7,12 A5,5 0 1 1 17,12",
+        ["refresh"]="M19,10 A7.2,7.2 0 1 0 19,15 M19.5,5.5 L19.5,10.5 L14.5,10.5",
         ["minimize"]="M3,12 L21,12", ["close"]="M3,3 L21,21 M21,3 L3,21"
     };
     private static readonly Dictionary<string, StreamGeometry> Geometries = Paths.ToDictionary(p => p.Key, p =>

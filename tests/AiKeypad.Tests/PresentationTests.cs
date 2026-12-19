@@ -16,6 +16,8 @@ public sealed class PresentationTests
 {
     internal static void Sta(Action action)
     {
+        // Registers the pack:// scheme, so one test can load themes when run alone.
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(Application).TypeHandle);
         Exception? error = null; var thread = new Thread(() => { try { action(); } catch (Exception e) { error = e; } });
         thread.SetApartmentState(ApartmentState.STA); thread.Start(); Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
         if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();

@@ -91,7 +91,7 @@ public sealed class Fix3LifecycleTests
     [Fact]
     public async Task ExitCancelsTheQuotaChildBeforeTheOtherServicesAreClosed()
     {
-        var runner = new NodeQuotaRefreshRunner(Sleeper);
+        var runner = new NodeQuotaRefreshRunner(_ => Sleeper());
         var service = new QuotaRefreshService(new QuotaService(Path.Combine(Path.GetTempPath(), "missing-quota.json"), runner));
         _ = service.StartAsync();
         for (var i = 0; i < 300 && runner.LastProcessId == 0; i++) await Task.Delay(10);
@@ -129,7 +129,7 @@ public sealed class Fix3LifecycleTests
         internal readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Cancelled = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public async Task<bool> RunAsync(CancellationToken token)
+        public async Task<bool> RunAsync(bool manual, CancellationToken token)
         {
             using var registration = token.Register(() => Cancelled.TrySetResult());
             Started.TrySetResult();
@@ -142,7 +142,7 @@ public sealed class Fix3LifecycleTests
     [Fact]
     public void ExitDoesNotWaitLongerThanItsLimitsForStuckServices()
     {
-        var service = new QuotaRefreshService(new QuotaService(Path.Combine(Path.GetTempPath(), "missing-quota.json"), new NodeQuotaRefreshRunner(Sleeper)));
+        var service = new QuotaRefreshService(new QuotaService(Path.Combine(Path.GetTempPath(), "missing-quota.json"), new NodeQuotaRefreshRunner(_ => Sleeper())));
         var watch = Stopwatch.StartNew();
         AppShutdown.Run(service, TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(300), () => Task.Delay(TimeSpan.FromSeconds(20)));
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3));

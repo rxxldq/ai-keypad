@@ -8,7 +8,7 @@
 | Claude | Claude Code 交给“状态栏”命令的额度数字 | 见下方“打开 Claude 额度” | 在终端里使用 Claude Code 时 |
 | Nimbalyst 等其他应用 | 没有单独的额度，用的是你登录的 Claude 或 Codex 账号 | 无 | 无 |
 
-超过 30 分钟没更新的数字会变灰并显示数据年龄。到达重置时间后隐藏相应数字。API key 按量计费账号的额度不显示。
+有恢复时间的额度超过 30 分钟会变灰并显示数据年龄，到达恢复时间后隐藏。数据在 30 分钟内、已用为 0 且没有恢复时间时，显示剩余 100%，恢复时间显示为未知。其他没有恢复时间的窗口不显示百分比。API key 按量计费账号的额度不显示。
 
 ## 打开 Claude 额度（可选）
 
@@ -23,4 +23,6 @@
 
 在 `%LOCALAPPDATA%\AiKeypad\settings.json` 的 `quotaSnapshotPath` 填写本机 JSON 文件路径。快照缺失或该账号没有仍有效的额度窗口时，小键盘会尝试应用的本机来源。字段为 `claude` 或 `codex` 对象中的 `five_hour`、`seven_day`、`updated_at` 和 `resets.five_hour`、`resets.seven_day`。百分比表示已用，时间为 Unix 秒。
 
-`quotaRefreshScript` 默认为空。若已有受信任的 Node.js 工具，可填入本机模块的完整路径。模块应导出 `snapshot`，程序会传入 `{renew:false}`。Claude 或 Codex 任一可见时即可运行，调用间隔至少 60 秒，超时 20 秒。该模块决定读什么和是否联网。只是读现有文件时，无须 Node.js。
+`quotaRefreshScript` 默认为空，此时“刷新额度”重新读取本机数据，无须 Node.js。若已有受信任的 Node.js 工具，可填入本机模块的完整路径。模块应导出 `snapshot`，接收 `minAgeSeconds`（自动 240，手动 30）和 `renew` 回调。Claude 凭据过期时，回调运行一次 `claude auth status --json`，超时 10 秒，不发送模型请求。
+
+Claude 或 Codex 任一可见时，脚本每 5 分钟自动刷新。已知窗口到达恢复时间时，下一次每分钟检查可提前触发刷新。自动调用至少间隔 60 秒，手动最短间隔 30 秒。已有刷新在运行时，手动刷新沿用它的结果。脚本超时为 30 秒，由模块决定读取哪些数据以及是否联网。

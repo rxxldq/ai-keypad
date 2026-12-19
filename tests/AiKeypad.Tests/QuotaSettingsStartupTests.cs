@@ -44,15 +44,162 @@ public class QuotaSettingsStartupTests
         now = now.AddSeconds(59); await service.RefreshAsync(); Assert.Equal(1, runner.Calls);
         now = now.AddSeconds(1); await service.RefreshAsync(); Assert.Equal(2, runner.Calls); Assert.Equal(1, events);
     }
-    [Fact]
-    public void NodeRefreshIsHiddenAndRenewIsExplicitlyFalse()
+    [Theory]
+    [InlineData(false, "240")]
+    [InlineData(true, "30")]
+    public async Task NodeRefreshOnlyRunsAuthStatusWithoutCredentialEnvironment(bool manual, string minAge)
     {
         using var files = new ServiceFiles();
         var scriptPath = files.FilePath("refresh.js");
-        var info = NodeQuotaRefreshRunner.CreateStartInfo(scriptPath); Assert.False(info.UseShellExecute); Assert.True(info.CreateNoWindow);
+        var info = NodeQuotaRefreshRunner.CreateStartInfo(scriptPath, manual); Assert.False(info.UseShellExecute); Assert.True(info.CreateNoWindow);
         Assert.Equal(System.Diagnostics.ProcessWindowStyle.Hidden, info.WindowStyle); Assert.Equal("-e", info.ArgumentList[0]);
-        Assert.Contains(".snapshot({renew:false})", info.ArgumentList[1]); Assert.DoesNotContain("renew:true", info.ArgumentList[1]);
-        Assert.Equal(new[] { "-e", NodeQuotaRefreshRunner.Script, "--", scriptPath }, info.ArgumentList); Assert.DoesNotContain("token", NodeQuotaRefreshRunner.Script, StringComparison.OrdinalIgnoreCase);
+        info.Environment["EXPECTED_MIN_AGE"] = minAge;
+        File.WriteAllText(scriptPath, """
+            const assert = require('node:assert/strict');
+            const os = require('node:os');
+            const cp = require('node:child_process');
+            exports.snapshot = async options => {
+              assert.equal(options.minAgeSeconds, Number(process.env.EXPECTED_MIN_AGE));
+              const removed = ['CLAUDECODE', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'];
+              for (const key of removed) process.env[key] = 'fake';
+              const calls = [];
+              cp.spawnSync = (exe, args, start) => {
+                calls.push({exe, args, start});
+                throw Error('simulated failure');
+              };
+              assert.equal(typeof options.renew, 'function');
+              assert.deepEqual(options.renew('fake-claude', 'unused', 0, {}), {renewal:'auth-status'});
+              assert.equal(calls.length, 1);
+              const {exe, args, start} = calls[0];
+              assert.equal(exe, 'fake-claude');
+              assert.deepEqual(args, ['auth', 'status', '--json']);
+              assert.ok(!args.includes('-p'));
+              assert.equal(start.windowsHide, true);
+              assert.equal(start.stdio, 'ignore');
+              assert.equal(start.timeout, 10000);
+              assert.equal(start.cwd, os.tmpdir());
+              for (const key of removed) assert.ok(!(key in start.env));
+            };
+            """);
+        Assert.True(await new NodeQuotaRefreshRunner(_ => info).RunAsync(manual, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ManualRefreshCanRetryAtThirtySecondsWithoutOpeningTheAutomaticGate()
+    {
+        var now = Now;
+        var runner = new FakeRunner();
+        var quota = new QuotaService("", runner, () => now);
+        await using var schedule = new QuotaRefreshService(quota);
+        await schedule.StartAsync();
+        now = Now.AddSeconds(29);
+        await schedule.RefreshNowAsync();
+        Assert.Equal(1, runner.Calls);
+        now = Now.AddSeconds(30);
+        await schedule.RefreshNowAsync();
+        Assert.Equal(2, runner.Calls);
+        now = Now.AddSeconds(89);
+        await quota.RefreshAsync();
+        Assert.Equal(2, runner.Calls);
+        now = Now.AddSeconds(90);
+        await quota.RefreshAsync();
+        Assert.Equal(3, runner.Calls);
+    }
+
+    [Fact]
+    public async Task ManualRefreshWithNoScriptRereadsLocalDataEvenWithinThirtySeconds()
+    {
+        using var files = new ServiceFiles();
+        var path = files.Json("quota.json", new { claude = new { five_hour = 0, updated_at = Now.ToUnixTimeSeconds() } });
+        var now = Now;
+        var quota = new QuotaService(path, null, () => now) { IncludesApp = app => app == TargetApp.Claude };
+        await using var schedule = new QuotaRefreshService(quota);
+        Assert.False((await schedule.RefreshNowAsync()).JustUpdated);
+        Assert.True((await schedule.RefreshNowAsync()).JustUpdated);
+        now = Now.AddSeconds(1);
+        var lastWrite = File.GetLastWriteTimeUtc(path);
+        files.Json("quota.json", new { claude = new { five_hour = 30, updated_at = now.ToUnixTimeSeconds(),
+            resets = new { five_hour = now.AddHours(1).ToUnixTimeSeconds() } } });
+        File.SetLastWriteTimeUtc(path, lastWrite.AddSeconds(2));
+        var result = await schedule.RefreshNowAsync();
+        Assert.False(result.JustUpdated);
+        Assert.Equal(70, Assert.Single(result.Snapshot.Accounts).FiveHourRemaining);
+    }
+
+    [Fact]
+    public async Task ManualRefreshDuringAutomaticWorkUsesTheSameResultAfterThirtySeconds()
+    {
+        var runner = new FakeRunner { Hold = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var now = Now;
+        var quota = new QuotaService("", runner, () => now);
+        await using var schedule = new QuotaRefreshService(quota);
+        var automatic = quota.RefreshAsync();
+        await runner.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        now = Now.AddSeconds(61);
+        var manual = schedule.RefreshNowAsync();
+        Assert.False(manual.IsCompleted);
+        runner.Hold.SetResult();
+        Assert.Same(await automatic, (await manual).Snapshot);
+        Assert.Equal(1, runner.Calls);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 100d)]
+    [InlineData(0, 30, 100d)]
+    [InlineData(0, 31, null)]
+    [InlineData(1, 0, null)]
+    public void ResetlessWindowsUseTheSameFreshZeroRule(double used, int age, double? expected)
+    {
+        var row = new { five_hour = used, seven_day = used, updated_at = Now.AddMinutes(-age).ToUnixTimeSeconds() };
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(new { claude = row, codex = row }));
+        Assert.All(QuotaService.Parse(doc.RootElement, Now).Accounts, account =>
+        {
+            Assert.Equal(expected, account.FiveHourRemaining);
+            Assert.Equal(expected, account.WeeklyRemaining);
+            Assert.Null(account.FiveHourResets);
+            Assert.Null(account.WeeklyResets);
+        });
+    }
+
+    [Fact]
+    public void NativeSourcesAcceptOnlyZeroWithNoReset()
+    {
+        using var zero = JsonDocument.Parse("""{"used_percentage":0,"used_percent":0,"resets_at":null}""");
+        using var nonzero = JsonDocument.Parse("""{"used_percentage":1,"resets_at":null}""");
+        using var malformed = JsonDocument.Parse("""{"used_percent":0,"resets_at":"unknown"}""");
+        Assert.Equal((0d, (DateTimeOffset?)null), QuotaService.ReadWindow(zero.RootElement, "used_percentage"));
+        Assert.Equal((0d, (DateTimeOffset?)null), QuotaService.ReadWindow(zero.RootElement, "used_percent"));
+        Assert.Equal(default, QuotaService.ReadWindow(nonzero.RootElement, "used_percentage"));
+        Assert.Equal(default, QuotaService.ReadWindow(malformed.RootElement, "used_percent"));
+    }
+
+    [Fact]
+    public async Task ExpiredWindowRefreshesOnMinuteReadAfterAutomaticGateOpens()
+    {
+        using var files = new ServiceFiles();
+        var path = files.Json("quota.json", new { claude = new
+        {
+            five_hour = 1, updated_at = Now.ToUnixTimeSeconds(),
+            resets = new { five_hour = Now.AddSeconds(40).ToUnixTimeSeconds() }
+        } });
+        var now = Now;
+        var runner = new FakeRunner();
+        var quota = new QuotaService(path, runner, () => now);
+        await quota.RefreshAsync();
+        now = Now.AddSeconds(40);
+        await quota.PollAsync(TimeSpan.FromMinutes(5), default, default);
+        Assert.Equal(1, runner.Calls);
+        now = Now.AddMinutes(1);
+        await quota.PollAsync(TimeSpan.FromMinutes(5), default, default);
+        Assert.Equal(2, runner.Calls);
+        await quota.PollAsync(TimeSpan.FromMinutes(5), default, default);
+        Assert.Equal(2, runner.Calls);
+        now = Now.AddMinutes(5);
+        await quota.PollAsync(TimeSpan.FromMinutes(5), default, default);
+        Assert.Equal(2, runner.Calls);
+        now = Now.AddMinutes(6);
+        await quota.PollAsync(TimeSpan.FromMinutes(5), default, default);
+        Assert.Equal(3, runner.Calls);
     }
     [Fact]
     public async Task QuotaStartsOnceAndScheduledRefreshStopsWhenHidden()
@@ -104,7 +251,18 @@ public class QuotaSettingsStartupTests
         Assert.False(await new StartupCoordinator(environment).ShouldShowLauncherAsync(new(false, false, true), new()));
     }
     private sealed class FakeRunner : IQuotaRefreshRunner
-    { internal int Calls; public Task<bool> RunAsync(CancellationToken token) { Interlocked.Increment(ref Calls); return Task.FromResult(true); } }
+    {
+        internal int Calls;
+        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource? Hold { get; init; }
+        public async Task<bool> RunAsync(bool manual, CancellationToken token)
+        {
+            Interlocked.Increment(ref Calls);
+            Started.TrySetResult();
+            if (Hold is not null) await Hold.Task.WaitAsync(token);
+            return true;
+        }
+    }
     private sealed class FakeStartup : IStartupEnvironment
     { internal bool Ready, Fullscreen; public bool ExplorerReady => Ready; public bool ForegroundIsFullscreen => Fullscreen; }
 }

@@ -159,17 +159,16 @@ public sealed class QuotaRefreshService(QuotaService quota, TimeSpan? interval =
     private CancellationTokenSource? _visible;
     private Task _run = Task.CompletedTask;
     private Task? _startup;
-    private Task? _manual;
-    private DateTimeOffset _lastScheduled;
+    private Task<QuotaRefreshResult>? _manual;
     private bool _disposed;
     public Task StartAsync()
     { lock (_sync) { ObjectDisposedException.ThrowIf(_disposed, this); return _startup ??= BackgroundPoll.Run(() => quota.RefreshAsync(_lifetime.Token), _lifetime.Token); } }
-    internal Task RefreshNowAsync()
+    internal Task<QuotaRefreshResult> RefreshNowAsync()
     {
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_manual is null || _manual.IsCompleted) _manual = quota.RefreshAsync(_lifetime.Token);
+            if (_manual is null || _manual.IsCompleted) _manual = quota.RefreshNowAsync(_lifetime.Token);
             return _manual;
         }
     }
@@ -187,13 +186,11 @@ public sealed class QuotaRefreshService(QuotaService quota, TimeSpan? interval =
                 try
                 {
                     await previous.ConfigureAwait(false);
-                    var refreshEvery = interval ?? TimeSpan.FromMinutes(10);
+                    var refreshEvery = interval ?? TimeSpan.FromMinutes(5);
                     var readEvery = refreshEvery < TimeSpan.FromMinutes(1) ? refreshEvery : TimeSpan.FromMinutes(1);
                     while (!cancel.IsCancellationRequested)
                     {
-                        if (DateTimeOffset.UtcNow - _lastScheduled >= refreshEvery)
-                        { await BackgroundPoll.Run(() => quota.RefreshAsync(cancel.Token), cancel.Token).ConfigureAwait(false); _lastScheduled = DateTimeOffset.UtcNow; }
-                        else await BackgroundPoll.Run(() => quota.ReadAsync(cancel.Token), cancel.Token).ConfigureAwait(false);
+                        await BackgroundPoll.Run(() => quota.PollAsync(refreshEvery, _lifetime.Token, cancel.Token), cancel.Token).ConfigureAwait(false);
                         await Task.Delay(readEvery, cancel.Token).ConfigureAwait(false);
                     }
                 }

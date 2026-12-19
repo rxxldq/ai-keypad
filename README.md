@@ -1,6 +1,7 @@
 # AI Keypad
 
 [中文说明](README.zh-CN.md)
+<br>[Try the web demo](https://rxxldq.club/ai-keypad/)
 
 ![AI Keypad: usage, one chat expanded to show its progress, and the bottom controls](docs/images/panel-en.png)
 

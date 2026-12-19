@@ -1,6 +1,7 @@
 # AI 小键盘
 
 [English](README.md)
+<br>[试用网页版演示](https://rxxldq.club/ai-keypad/)
 
 ![AI 小键盘：额度、展开的一条对话进度和底部按钮](docs/images/panel-zh.png)
 

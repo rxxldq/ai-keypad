@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Keypad demo</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%232e6748%22%2F%3E%3Cpath%20d%3D%22M8%208h6v6H8z%20M18%208h6v6h-6z%20M8%2018h6v6H8z%20M18%2018h6v6h-6z%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <span class="wordmark" data-copy="app.name">AI Keypad</span>
+    <div class="languages" role="group" data-label="page.language">
+      <button type="button" id="lang-en" lang="en" aria-pressed="true">English</button>
+      <button type="button" id="lang-zh" lang="zh-CN" aria-pressed="false">中文</button>
+    </div>
+  </header>
+  <main>
+    <div class="hero">
+      <div class="intro">
+        <h1 data-copy="page.headline">See what your AI apps are doing, without switching windows</h1>
+        <p class="lead" data-copy="page.lead">AI Keypad is a small floating panel for Windows. It shows which Claude, Codex and Nimbalyst chats are running, finished or waiting for you, and lets you open a chat, allow or deny a request, or start a new chat.</p>
+        <section class="try" aria-labelledby="try-title">
+          <h2 id="try-title" data-copy="page.try">Try it</h2>
+          <ul id="suggestions"></ul>
+        </section>
+        <nav class="links" data-label="page.links">
+          <a href="https://github.com/rxxldq/ai-keypad/releases/latest" data-copy="page.download">Download for Windows</a>
+          <a href="https://github.com/rxxldq/ai-keypad" data-copy="page.source">Source code</a>
+        </nav>
+      </div>
+      <section class="demo" aria-labelledby="simulation-label">
+        <p id="simulation-label" data-copy="page.simulation">This is a simulation with made-up chats. Nothing here connects to an AI app.</p>
+        <div class="stage">
+          <div id="panel" class="panel" role="group" data-label="app.name"></div>
+          <button type="button" id="taskbar" class="taskbar" data-copy="app.name" data-label="page.restore" hidden>AI Keypad</button>
+        </div>
+        <div class="demo-actions">
+          <button type="button" id="reset" data-copy="page.reset">Start over</button>
+        </div>
+        <p id="explanation" class="explanation" hidden></p>
+        <form id="composer" class="composer" aria-labelledby="composer-title" hidden>
+          <h2 id="composer-title"></h2>
+          <p id="composer-description" data-copy="page.composerDescription"></p>
+          <label for="message" data-copy="page.message"></label>
+          <textarea id="message" rows="2" maxlength="180" required aria-describedby="composer-description"></textarea>
+          <div>
+            <button type="submit" data-copy="page.send"></button>
+            <button type="button" id="close-composer" data-copy="round.close"></button>
+          </div>
+        </form>
+        <section id="approval-chat" class="composer" aria-labelledby="approval-chat-title" hidden>
+          <h2 id="approval-chat-title"></h2>
+          <p data-copy="page.approvalRequest"></p>
+          <button type="button" id="close-approval-chat" data-copy="round.close"></button>
+        </section>
+      </section>
+    </div>
+    <section class="details" aria-labelledby="how-title">
+      <h2 id="how-title" data-copy="page.how">How it works</h2>
+      <p data-copy="page.local">AI Keypad reads local records from your AI apps.</p>
+      <p data-copy="page.private">By default it makes no network requests and does not read passwords or sign-in files.</p>
+      <p data-copy="page.focus">It leaves keyboard focus in the window you are using.</p>
+      <p data-copy="page.signing">Windows may warn you because the app is unsigned.</p>
+    </section>
+  </main>
+  <footer data-copy="page.footer">Built by Haozhe Zhang with AI assistance. GPL-3.0.</footer>
+  <div id="announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

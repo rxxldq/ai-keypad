@@ -125,6 +125,10 @@ h2 { margin: 0 0 9px; font-size: 17px; line-height: 1.35; }
   margin-bottom: 8px;
 }
 .composer button + button { margin-left: 5px; }
+.shot { max-width: 842px; margin: 42px auto 0; }
+.shot figcaption { margin-bottom: 12px; font-size: 17px; font-weight: 700; line-height: 1.35; }
+.shot a { display: block; border-radius: 33px; }
+.shot img { display: block; width: 100%; height: auto; }
 .details {
   margin-top: 42px;
   border-top: 1px solid var(--edge);

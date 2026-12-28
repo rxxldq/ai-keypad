@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFile, access } from "node:fs/promises";
 import test from "node:test";
 import {
-  advance, answerApproval, approvalChoices, apps, chooseApp, closeApprovalChat, draftForApp,
-  explanationAfterViewChange, initialState, noticeTime, openApprovalChat, planSteps, refreshLimit,
-  refreshTime, refreshUsage, resetDemo, sendMessage, stepTime, suggestionTarget, toggleCollapsed,
-  toggleDetails, toggleMinimized, visibleChats
+  advance, answerApproval, approvalChoices, apps, chatSteps, chooseApp, closeApprovalChat, closeWork, draftForApp,
+  explanationAfterViewChange, initialState, noticeTime, openApprovalChat, openWork, peopleOf, refreshLimit,
+  refreshTime, refreshUsage, resetDemo, sendMessage, stepTime, suggestionTarget, switchWork,
+  toggleCollapsed, toggleDetails, toggleMinimized, toggleTask, visibleChats, workChats
 } from "../app.js";
 import { strings } from "../strings.js";
 
@@ -14,13 +14,13 @@ for (const choice of approvalChoices) {
     const state = toggleDetails(initialState(), "pricing");
     assert.strictEqual(answerApproval(state, choice, 90), state);
     const open = openApprovalChat(state);
-    assert.strictEqual(answerApproval(open, choice, 95), open);
-    const next = answerApproval(toggleDetails(open, "pricing"), choice, 100);
+    assert.equal(open.expanded, "pricing");
+    const next = answerApproval(open, choice, 100);
     const chat = next.chats.find(chat => chat.id === "pricing");
     assert.equal(chat.status, choice === "reject" ? "idle" : "running");
     assert.equal(chat.response, choice);
     assert.equal(state.chats[0].status, "waiting");
-    assert.equal(next.expanded, null);
+    assert.equal(next.expanded, "pricing");
     assert.equal(next.approvalChatOpen, false);
     assert.equal(next.tried.approval, true);
     assert.deepEqual(next.notice, { key: "result.clicked", args: ["action." + choice], until: 100 + noticeTime });
@@ -45,8 +45,8 @@ test("opening another chat's row locks Codex approval again", () => {
   assert.equal(explanationAfterViewChange(opened, switched, ready), null);
   assert.equal(switched.approvalChatOpen, false);
   assert.equal(switched.chats[0].status, "waiting");
-  const reopened = toggleDetails(switched, "pricing");
-  assert.deepEqual(suggestionTarget(reopened, "approval"), { id: "open-approval-chat" });
+  const reopened = switched;
+  assert.deepEqual(suggestionTarget(reopened, "approval"), { id: "open-pricing" });
   assert.strictEqual(answerApproval(reopened, "approve", 200), reopened);
 });
 
@@ -70,13 +70,13 @@ test("the panel puts idle chats below running chats", () => {
 test("suggestions preserve open details and explain when the target is hidden", () => {
   const state = initialState();
   const plan = toggleDetails(state, "report");
-  assert.deepEqual(suggestionTarget(plan, "plan"), { id: "details-report" });
+  assert.deepEqual(suggestionTarget(plan, "plan"), { id: "chat-report" });
   assert.deepEqual(suggestionTarget(plan, "approval"), { reason: "page.hintExpanded" });
   const approval = toggleDetails(state, "pricing");
-  assert.deepEqual(suggestionTarget(approval, "approval"), { id: "open-approval-chat" });
-  const openedChat = openApprovalChat(approval);
-  assert.deepEqual(suggestionTarget(openedChat, "approval"), { id: "details-pricing" });
-  assert.deepEqual(suggestionTarget(toggleDetails(openedChat, "pricing"), "approval"), { id: "choice-approve" });
+  assert.deepEqual(suggestionTarget(state, "approval"), { id: "chat-pricing" });
+  assert.deepEqual(suggestionTarget(approval, "approval"), { id: "open-pricing" });
+  assert.deepEqual(suggestionTarget(openApprovalChat(approval), "approval"), { id: "choice-approve" });
+  assert.deepEqual(suggestionTarget(state, "work"), { id: "roles" });
   assert.deepEqual(suggestionTarget(toggleCollapsed(state), "plan"), { reason: "page.hintCollapsed" });
   assert.deepEqual(suggestionTarget(toggleMinimized(state), "chat"), { reason: "page.hintMinimized" });
   let full = state;
@@ -92,18 +92,58 @@ test("an app change preserves a typed draft and replaces only blank or example t
   assert.equal(draftForApp("  \n ", "zh"), strings.zh["page.example"]);
   assert.equal(draftForApp(strings.en["page.example"], "zh"), strings.zh["page.example"]);
 });
-test("the weekly report advances step by step and finishes", () => {
-  let state = initialState(500);
-  assert.equal(state.planDone, 1);
+test("the weekly report advances step by step, finishes, and stays expanded", () => {
+  const report = state => state.chats.find(chat => chat.id === "report");
+  const total = chatSteps.report.length;
+  let state = toggleDetails(initialState(500), "report");
+  assert.equal(report(state).done, 1);
   assert.strictEqual(advance(state, 500 + stepTime - 1), state);
-  for (let i = 1; i < planSteps.length; i++) {
+  for (let i = 1; i < total; i++) {
     state = advance(state, 500 + i * stepTime);
-    assert.equal(state.planDone, i + 1);
-    assert.equal(state.chats.find(chat => chat.id === "report").status,
-      i + 1 === planSteps.length ? "done" : "running");
+    assert.equal(report(state).done, i + 1);
+    assert.equal(report(state).status, i + 1 === total ? "done" : "running");
+    assert.equal(state.expanded, "report");
   }
+  assert.deepEqual(report(advance(initialState(500), 500 + 10 * stepTime)).done, total);
   assert.equal(state.chats.find(chat => chat.id === "budget").status, "running");
-  assert.strictEqual(advance(state, 500 + 10 * stepTime), state);
+  assert.equal(state.chats.find(chat => chat.id === "pricing").status, "waiting");
+});
+
+test("an approved chat goes on with its steps; a denied one does not", () => {
+  const open = openApprovalChat(toggleDetails(initialState(), "pricing"));
+  const pricing = state => state.chats.find(chat => chat.id === "pricing");
+  assert.equal(pricing(advance(answerApproval(open, "approve", 100), 100 + stepTime)).done, 2);
+  assert.equal(pricing(advance(answerApproval(open, "reject", 100), 100 + stepTime)).done, 1);
+});
+
+test("any chat expands, and only a second click closes it", () => {
+  for (const { id } of initialState().chats) {
+    const open = toggleDetails(initialState(), id);
+    assert.equal(open.expanded, id);
+    assert.equal(advance(open, 300_000).expanded, id);
+    assert.equal(toggleDetails(open, id).expanded, null);
+  }
+});
+
+test("the task window opens brief from the button and detailed from a chat", () => {
+  const brief = openWork(initialState());
+  assert.equal(brief.work.detail, false);
+  assert.deepEqual(switchWork(brief, true).work.open, { pricing: true, report: true, budget: true });
+  assert.equal(switchWork(brief, true, "meeting").work.open.meeting, true);
+  const detailed = openWork(initialState(), "report");
+  assert.deepEqual(detailed.work.open, { report: true });
+  const both = toggleTask(detailed, "pricing");
+  assert.deepEqual(both.work.open, { report: true, pricing: true });
+  assert.deepEqual(advance(both, 300_000).work.open, both.work.open);
+  assert.equal(toggleTask(both, "report").work.open.report, false);
+  assert.equal(closeWork(both).work, null);
+  assert.ok(!workChats(detailed).some(chat => chat.id === "event"));
+});
+
+test("the check starts only after the summary is written", () => {
+  const people = state => peopleOf(state.chats.find(chat => chat.id === "report")).others;
+  assert.deepEqual(people(initialState()).map(person => person.status), ["running", "done"]);
+  assert.deepEqual(people(advance(initialState(), stepTime)).map(person => person.status), ["running", "done", "done"]);
 });
 
 for (const app of apps) {
@@ -118,7 +158,7 @@ for (const app of apps) {
     const sent = sendMessage(chosen, "  Draft an\nupdate ");
     assert.equal(sent.chats.length, before.chats.length + 1);
     assert.deepEqual(sent.chats[0], {
-      id: "new-1", app, status: "running", title: "Draft an update", titleKey: null
+      id: "new-1", app, status: "running", title: "Draft an update", titleKey: null, begun: 0
     });
     assert.equal(sent.composer, null);
     assert.equal(sent.tried.chat, true);
@@ -201,7 +241,7 @@ test("panel wording matches the native app strings", async () => {
       "../../src/AiKeypad/strings-" + language + ".json", import.meta.url
     ), "utf8"));
     for (const [key, text] of Object.entries(strings[language])) {
-      if (!/^(page|chat|step)\./.test(key)) assert.equal(text, source[key], key);
+      if (!/^(page|chat|step|task)\./.test(key)) assert.equal(text, source[key], key);
     }
   }
 });

@@ -83,7 +83,7 @@ public class ProjectRecommendationTests
         var nimRoot = files.FilePath("personal"); Directory.CreateDirectory(nimRoot);
         var nim = files.Database("nim.sqlite", $"CREATE TABLE ai_sessions(workspace_id,last_activity); INSERT INTO ai_sessions VALUES('site','{Now:O}');");
         var settings = files.Json("app-settings.json", new { recent = new { workspaces = new[] { new { id = "site", name = "个人网站", path = nimRoot }, new { id = "duplicate", name = "重复", path = nimRoot + "\\." }, new { id = "untitled", name = "Untitled Workspace", path = files.FilePath("missing") } } } });
-        var catalog = new ProjectCatalog(codex, nim, settings, new ProjectsStore(files.FilePath("projects.json"))); var count = 0; catalog.Changed += _ => count++;
+        var catalog = new ProjectCatalog(codex, nim, settings, new ProjectsStore(files.FilePath("projects.json")), files.FilePath("claude-fixture")); var count = 0; catalog.Changed += _ => count++;
         var result = await catalog.RefreshAsync(); Assert.Empty(result.Unavailable); Assert.Equal("new", Assert.Single(result.Projects.Where(p => p.Name == "同名")).Id);
         Assert.Null(result.Projects.Single(p => p.Id == "managed").Path); Assert.Null(result.Projects.Single(p => p.Id == "missing").Path);
         Assert.Single(result.Projects.Where(p => p.App == TargetApp.Nimbalyst && p.Path == nimRoot)); Assert.True(result.Projects[^1].IsUntitled);

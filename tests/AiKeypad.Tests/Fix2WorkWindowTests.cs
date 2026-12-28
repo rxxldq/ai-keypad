@@ -99,7 +99,7 @@ public sealed class Fix2WorkWindowTests
         OnSta(() =>
         {
             var root = Layout(new WorkView { Groups = [group] });
-            var subtitle = Visuals<Grid>(root).First(g => g.Children.OfType<TextBlock>().Count() == 2 && g.ColumnDefinitions.Count == 2).Children.OfType<TextBlock>().First();
+            var subtitle = Visuals<Grid>(root).First(g => g.Children.OfType<TextBlock>().Count() == 2 && g.ColumnDefinitions.Count == 2 && g.ColumnDefinitions[1].Width.IsAbsolute).Children.OfType<TextBlock>().First();
             result = (subtitle.Text, Visuals<Viewbox>(root).First(v => v.Tag is string kind && kind != "no").Tag);
         });
         return result!.Value;

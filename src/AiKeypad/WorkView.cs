@@ -131,13 +131,19 @@ internal sealed class WorkView : StackPanel
         var row = SoftUi.Columns([-1, 0], SoftUi.Text(Loc.Get("work.progress.hint"), 12.5, "InkSecondary"), button);
         row.ColumnDefinitions[1].Width = GridLength.Auto; row.Margin = new(9, 12, 4, 3); return row;
     }
+    // The app follows the title; when a long time leaves little room, the title gives way.
+    private static Grid NameLine(UIElement title, UIElement app)
+    {
+        var line = SoftUi.Columns([-1, 0], title, app); line.ColumnDefinitions[1].Width = GridLength.Auto;
+        line.HorizontalAlignment = HorizontalAlignment.Left; return line;
+    }
     // One task: name, app and time, then its whole plan; without a plan one plain line.
     private FrameworkElement Solo(WorkGroup g)
     {
         var now = Clock(); var waiting = g.Status == WorkStatus.Waiting;
         var title = SoftUi.Title(GroupTitle(g), 15, "Text", true); title.ToolTip = UiText.Safe(GroupTitle(g)); title.MaxWidth = Loc.IsChinese ? 170 : 150;
         var app = SoftUi.Text(AppLabel(g.App), 12, "Secondary"); app.Margin = new(8, 0, 0, 0);
-        var name = new StackPanel { Orientation = Orientation.Horizontal }; name.Children.Add(title); name.Children.Add(app);
+        var name = NameLine(title, app);
         var duration = g.StartedAt is not { } started ? "" : g.Status == WorkStatus.Active ? WorkText.Elapsed(started, now) : g.Status is WorkStatus.Done or WorkStatus.Failed or WorkStatus.Aborted && g.Activity > started ? WorkText.Took(started, g.Activity) : "";
         UIElement state = waiting ? new SoftSurface(SoftUi.Text(Loc.Get("state.waiting"), 12, "PrimaryText", true), "Primary", 9, new Thickness(9, 2, 9, 2)) { HorizontalAlignment = HorizontalAlignment.Right, BorderThickness = new(0) } : SoftUi.RightText(duration, 12.5, "Accent");
         var header = SoftUi.Columns([-1, 0], name, state); header.ColumnDefinitions[1].Width = GridLength.Auto;
@@ -180,11 +186,11 @@ internal sealed class WorkView : StackPanel
     {
         var now = Clock(); var waiting = g.Status == WorkStatus.Waiting;
         var title = SoftUi.Title(GroupTitle(g), 14.5, "Text", true); title.ToolTip = UiText.Safe(GroupTitle(g));
-        title.MaxWidth = 190; var app = SoftUi.Text(AppLabel(g.App), 12, "Secondary"); app.Margin = new(8, 0, 0, 0); var name = new StackPanel { Orientation = Orientation.Horizontal }; name.Children.Add(title); name.Children.Add(app);
+        title.MaxWidth = 190; var app = SoftUi.Text(AppLabel(g.App), 12, "Secondary"); app.Margin = new(8, 0, 0, 0); var name = NameLine(title, app);
         var duration = g.StartedAt is not { } started ? "" : g.Status == WorkStatus.Active ? WorkText.Elapsed(started, now) : g.Status is WorkStatus.Done or WorkStatus.Failed or WorkStatus.Aborted && g.Activity > started ? WorkText.Took(started, g.Activity) : "";
         UIElement state = waiting ? new SoftSurface(SoftUi.Text(Loc.Get("state.waiting"), 12, "PrimaryText", true), "Primary", 9, new Thickness(9, 2, 9, 2)) { HorizontalAlignment = HorizontalAlignment.Right, BorderThickness = new(0) } : SoftUi.RightText(duration, 12.5, "Accent");
         var marker = SoftUi.Icon(BriefIcon(g.Status), 16); marker.HorizontalAlignment = HorizontalAlignment.Right;
-        var header = SoftUi.Columns([18, 10, -1, Loc.IsChinese ? 112 : 128], marker, new Border(), name, state);
+        var header = SoftUi.Columns([18, 10, -1, 0], marker, new Border(), name, state); header.ColumnDefinitions[3].Width = GridLength.Auto;
         var active = g.PlanSteps.FirstOrDefault(p => p.Status == WorkStatus.Doing)?.Text;
         // Only executors that are really running count; the manager itself never does.
         var ongoing = g.Assignments.Count(a => a.Status == WorkStatus.Active);
@@ -293,6 +299,7 @@ internal sealed class WorkView : StackPanel
         var state = SoftUi.Text(WorkStatus.Label(status), 12, status == WorkStatus.Waiting ? "Error" : status == WorkStatus.Active ? "Accent" : "Secondary"); state.HorizontalAlignment = HorizontalAlignment.Right;
         var time = SoftUi.Text(timing, 12, "Secondary"); time.HorizontalAlignment = HorizontalAlignment.Right;
         var right = SoftUi.Stack(state, time);
-        var row = SoftUi.Columns([29, 122, -1, 138], marker, modelLines, taskLines, right); row.MinHeight = 56; return row;
+        var row = SoftUi.Columns([29, 122, -1, 0], marker, modelLines, taskLines, right); row.MinHeight = 56;
+        row.ColumnDefinitions[3].Width = GridLength.Auto; row.ColumnDefinitions[3].MinWidth = 138; return row; // Grows with a long time instead of cutting it.
     }
 }

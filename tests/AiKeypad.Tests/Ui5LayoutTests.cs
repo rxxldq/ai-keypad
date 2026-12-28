@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -53,6 +54,53 @@ public sealed class Ui5LayoutTests
             Near(11, X(view, root));
             Near(root.ActualWidth - 11, Right(view, root));
         }
+    });
+
+    // Times of any length stay whole, and the app name beside a long title is not covered by them.
+    [Theory]
+    [InlineData("zh", "brief")] [InlineData("zh", "detail")] [InlineData("zh", "plan")] [InlineData("zh", "solo")]
+    [InlineData("en", "brief")] [InlineData("en", "detail")] [InlineData("en", "plan")] [InlineData("en", "solo")]
+    public void LongTimesInTheTaskWindowAreNeverCutOff(string language, string page) => OnSta(() =>
+    {
+        Loc.Choose(language == "en" ? UiLanguage.English : UiLanguage.Chinese);
+        try
+        {
+            var now = new DateTimeOffset(DateTime.Today.AddHours(23).AddMinutes(58));
+            var person = new WorkPerson("Opus 5.5", "claude-opus-5-5", true, "high");
+            ImmutableArray<WorkPlanStep> steps = page == "plan" ? [new("Step", WorkStatus.Doing)] : [];
+            WorkGroup Group(string key, string status, int start) => new(key, "A long invented title that never fits on one line", "", "", "Nimbalyst", person, status,
+                now.AddMinutes(-start), now, steps, 0, steps.Length, [new(key + "a", person, "Task", WorkStatus.RoleReview, status, now.AddMinutes(-start),
+                    status == WorkStatus.Done ? now : null, WorkLink.Confirmed, "")]);
+            var view = new WorkView { Detail = page is "detail" or "plan", Progress = page == "solo", Clock = () => now, Groups =
+                [Group("long", WorkStatus.Active, 23 * 60 + 57), Group("yesterday", WorkStatus.Active, 25 * 60), Group("took", WorkStatus.Done, 23 * 60 + 57)] };
+            if (view.Detail) { view.Select("long"); }
+            var root = Layout(view);
+            if (view.Detail)
+                foreach (var key in new[] { "yesterday", "took" })
+                {
+                    Visuals<Button>(root).Where(b => AutomationProperties.GetItemStatus(b) == Loc.Get("conv.folded")).First().RaiseEvent(new(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    root.Measure(new Size(root.Width, double.PositiveInfinity)); root.Arrange(new Rect(0, 0, root.Width, root.DesiredSize.Height)); root.UpdateLayout();
+                }
+            string[] times = [WorkText.Duration(TimeSpan.FromMinutes(23 * 60 + 57)), WorkText.Elapsed(now.AddHours(-25), now),
+                WorkText.Took(now.AddMinutes(-23 * 60 - 57), now), WorkText.Started(now.AddMinutes(-23 * 60 - 57), now)];
+            var shown = Visuals<TextBlock>(root).Where(t => times.Contains(t.Text)).ToArray();
+            Assert.Equal(view.Detail ? 9 : 3, shown.Length);
+            foreach (var text in shown)
+            {
+                var probe = new TextBlock { FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight, Text = text.Text };
+                probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Assert.True(text.ActualWidth >= probe.DesiredSize.Width - .15, $"{text.Text}: {text.ActualWidth:0.0} of {probe.DesiredSize.Width:0.0}");
+            }
+            if (view.Detail) return;
+            var apps = Visuals<TextBlock>(root).Where(t => t.Text == "Nimbalyst").ToArray();
+            Assert.Equal(3, apps.Length);
+            foreach (var app in apps)
+            {
+                var time = shown.Single(t => Math.Abs(Y(t, root) - Y(app, root)) < 12);
+                Assert.True(Right(app, root) <= X(time, root), $"{Right(app, root):0.0} is past {X(time, root):0.0} for {time.Text}");
+            }
+        }
+        finally { Loc.Choose(UiLanguage.Chinese); }
     });
 
     [Fact]

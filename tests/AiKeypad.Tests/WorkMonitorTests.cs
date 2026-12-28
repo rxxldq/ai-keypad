@@ -215,6 +215,15 @@ public sealed class WorkMonitorTests(Xunit.Abstractions.ITestOutputHelper output
                     using var f = new ServiceFiles(); var paths = Paths(f);
                     var log = Lines(f, "ui.jsonl", Event("task_started", "ui-turn"), Context("ui-turn", "actual"));
                     var db = CodexDb(f, $"INSERT INTO threads VALUES('selected','任务','Sol','P','config','high','exec','{Sql(log)}',1);");
+                    // Nothing has been read yet: the window must not show before it has the task to draw.
+                    await using (var cold = new WorkMonitorService(paths with { CodexDatabase = db }, TimeSpan.FromHours(1)))
+                    {
+                        var opening = window = new WorkMonitorWindow(cold); var drawn = -1;
+                        opening.IsVisibleChanged += (_, _) => { if (opening.IsVisible) drawn = opening.TaskCount; };
+                        opening.Present("Codex:selected"); Assert.True(opening.IsOpen); Assert.False(opening.IsVisible);
+                        for (var i = 0; i < 100 && !opening.IsVisible; i++) await Task.Delay(30);
+                        Assert.Equal(1, drawn); opening.Close(); window = null;
+                    }
                     await using var service = new WorkMonitorService(paths with { CodexDatabase = db }, TimeSpan.FromHours(1));
                     window = new WorkMonitorWindow(service); window.Show();
                     await service.RefreshAsync(); await dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
@@ -223,6 +232,18 @@ public sealed class WorkMonitorTests(Xunit.Abstractions.ITestOutputHelper output
                     Assert.Equal("Codex:selected", window.SelectedKey);
                     window.Hide(); Assert.False(service.IsPolling);
                     window.Show(); Assert.True(service.IsPolling);
+                    // It leaves empty, so its last picture cannot flash when it comes back; opening again while it leaves keeps it.
+                    window.Dismiss(); Assert.False(window.IsOpen); Assert.Equal(0, window.Opacity);
+                    window.Present(); Assert.True(window.IsOpen);
+                    await Task.Delay(400); Assert.True(window.IsVisible); Assert.Equal(1, window.Opacity);
+                    window.Dismiss(); await Task.Delay(150); Assert.False(window.IsVisible); Assert.False(service.IsPolling);
+                    // An abandoned opening must not show the window for the next one.
+                    window.Present(); window.Dismiss(); window.Present(); await Task.Delay(400); Assert.True(window.IsVisible); Assert.Equal(1, window.Opacity);
+                    window.Dismiss(); await Task.Delay(150);
+                    // Closed again before the read is done: it never shows and nothing keeps reading.
+                    window.Present(); window.Dismiss(); await Task.Delay(400); Assert.False(window.IsVisible); Assert.False(window.IsOpen); Assert.False(service.IsPolling);
+                    window.Present(); await Task.Delay(400); Assert.True(window.IsVisible); Assert.True(service.IsPolling);
+                    window.Dismiss(); await Task.Delay(150); window.Present();
                     window.Close(); Assert.False(service.IsPolling); window = null;
                     await service.DisposeAsync();
                 }

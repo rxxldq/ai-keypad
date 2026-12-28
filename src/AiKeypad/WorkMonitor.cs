@@ -178,6 +178,7 @@ internal sealed class WorkMonitorService : IAsyncDisposable
         await _gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             var snapshot = await Task.Run(() => _collector.Read(token, details && !_progressOnly), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (_published is null || !Equivalent(_published, snapshot))
@@ -214,9 +215,10 @@ internal sealed class WorkMonitorService : IAsyncDisposable
         Task loop;
         lock (_sync) { if (_disposed) return; _disposed = true; _visible?.Cancel(); _visible = null; loop = _loop; }
         await loop.ConfigureAwait(false);
-        _collector.Flush();
+        // A window may have asked for a read of its own: it ends before the caches are written, and none starts after.
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try { _collector.Flush(); } finally { _gate.Release(); }
         _signal.Dispose();
-        _gate.Dispose();
     }
 }
 

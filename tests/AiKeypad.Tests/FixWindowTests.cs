@@ -12,8 +12,8 @@ public sealed class FixWindowTests
     private static void Inspect(Action<PanelView, FrameworkElement> inspect) => PresentationTests.Sta(() =>
     {
         Motion.Override = false; var panel = Fixture.Panel(); panel.Render();
-        var surface = new SoftSurface(panel, "Shell", 32, new Thickness(11)) { Width = 364 }; surface.Resources.MergedDictionaries.Add(Theme.Resources);
-        surface.Measure(new Size(364, double.PositiveInfinity)); surface.Arrange(new Rect(0, 0, 364, surface.DesiredSize.Height)); surface.UpdateLayout();
+        var surface = new SoftSurface(panel, "Shell", 32, new Thickness(11)) { Width = PanelView.ShellWidth }; surface.Resources.MergedDictionaries.Add(Theme.Resources);
+        surface.Measure(new Size(PanelView.ShellWidth, double.PositiveInfinity)); surface.Arrange(new Rect(0, 0, PanelView.ShellWidth, surface.DesiredSize.Height)); surface.UpdateLayout();
         inspect(panel, surface); Motion.Override = null;
     });
     [Theory]

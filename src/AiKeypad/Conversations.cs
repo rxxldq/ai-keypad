@@ -162,7 +162,7 @@ public sealed class ClaudeConversationSource(string directory, string runtimeDir
             var stamp = LocalStamp.File(path);
             if (cached.Stamp == stamp) return cached.Data;
             var data = ReadMetadata(path, "sessionId", "cliSessionId", "title", "isArchived", "lastActivityAt", "lastTurnEdgeAt",
-                "turnOpenAt", "hostSessionId", "pid", "status", "statusUpdatedAt", "cwd", "workingDirectory");
+                "turnOpenAt", "latestUserFrameAt", "hostSessionId", "pid", "status", "statusUpdatedAt", "cwd", "workingDirectory");
             if (runtime ? !int.TryParse(ConversationRules.String(data, "pid"), out _) : !ClaudeFiles.HasSessionId(data))
                 throw new JsonException();
             _files[path] = (stamp, data);
@@ -211,9 +211,11 @@ public sealed class ClaudeConversationSource(string directory, string runtimeDir
             var state = runtime.ValueKind == JsonValueKind.Object ? ConversationRules.String(runtime, "status") : null;
             var status = state == "busy" ? ConversationStatus.Running : state?.Contains("waiting", StringComparison.OrdinalIgnoreCase) == true ? ConversationStatus.Waiting : ConversationStatus.Idle;
             var edge = ConversationRules.Time(ConversationRules.String(m, "lastTurnEdgeAt"));
-            var start = ConversationRules.Time(ConversationRules.String(m, "turnOpenAt"));
+            // A message can be written down before its turn opens; the end of the turn before it says nothing about it.
+            var start = new[] { "turnOpenAt", "latestUserFrameAt" }.Max(name => ConversationRules.Time(ConversationRules.String(m, name)));
+            // The app keeps the process alive after a turn: "idle" is as finished as a process that has gone.
             // An unknown live runtime status stays idle; never infer that it completed.
-            if (state is null && edge > DateTimeOffset.MinValue && edge >= start) status = ConversationStatus.Completed;
+            if (state is null or "idle" && edge > DateTimeOffset.MinValue && edge >= start) status = ConversationStatus.Completed;
             result.Add(new(App, id, ConversationRules.String(m, "title") ?? "", status,
                 ConversationRules.Time(ConversationRules.String(m, "lastActivityAt")), status == ConversationStatus.Completed ? edge : null, ClaudeProjects.ProjectPath(ConversationRules.String(m, "cwd") ?? ConversationRules.String(m, "workingDirectory"))));
         }

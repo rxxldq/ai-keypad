@@ -100,7 +100,7 @@ public sealed class PresentationTests
             var panel = Fixture.Panel(); panel.State.Toggle(Fixture.Conversations[0].Key);
             panel.ScreenMaximumHeight = PanelView.ScreenHeight(370); panel.Render();
             var work = new WorkView { Groups = Fixture.Groups }; work.Render(); var launcher = new LauncherView { Results = Fixture.Recommendations }; launcher.Render();
-            var roots = new[] { RenderRoot(panel, 364), RenderRoot(work, 452), RenderRoot(launcher, 620) }; foreach (var root in roots) Layout(root);
+            var roots = new[] { RenderRoot(panel, PanelView.ShellWidth), RenderRoot(work, 452), RenderRoot(launcher, 620) }; foreach (var root in roots) Layout(root);
             foreach (var palette in Theme.Palettes)
             {
                 Theme.Apply(palette.Id);

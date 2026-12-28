@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -19,7 +20,7 @@ public sealed class Answer5Tests
     });
 
     [Theory]
-    [InlineData(3)]
+    [InlineData(4)]
     [InlineData(5)]
     public void ExpandingPreservesPanelHeight(int count) => Run(() =>
     {
@@ -46,7 +47,7 @@ public sealed class Answer5Tests
             Assert.Equal(step.Text, AutomationProperties.GetName(label));
             Assert.Equal(TextWrapping.Wrap, label.TextWrapping);
             Assert.Equal(TextTrimming.CharacterEllipsis, label.TextTrimming);
-            Assert.InRange(label.ActualHeight, label.LineHeight, 2 * label.LineHeight);
+            Assert.InRange(label.ActualHeight, label.LineHeight, 3 * label.LineHeight);
         }
         Assert.DoesNotContain(text, t => t.Text == $"{steps.Length - 4} more");
         var scroll = Assert.Single(tree.OfType<ScrollViewer>(), s => s.ScrollableHeight > 0);
@@ -63,9 +64,7 @@ public sealed class Answer5Tests
     [Theory]
     [InlineData("arrow")]
     [InlineData("escape")]
-    [InlineData("removed")]
-    [InlineData("closed")]
-    [InlineData("no-details")]
+    [InlineData("app-hidden")]
     public void ClosingRecordsRestoresList(string reason) => Run(() =>
     {
         var (panel, root, chat) = SetUp();
@@ -84,16 +83,112 @@ public sealed class Answer5Tests
                     Assert.True(key.Handled);
                 }
                 break;
-            case "removed": panel.Conversations = panel.Conversations.Remove(chat); break;
-            case "closed":
-                panel.Conversations = panel.Conversations.Replace(chat, chat with { AppClosed = true });
+            case "app-hidden":
+                panel.Apps = panel.Apps.Where(app => app.Id != chat.App).ToArray();
+                panel.Conversations = panel.Conversations.Where(c => c.App != chat.App).ToImmutableArray();
                 break;
-            case "no-details": panel.Groups = []; break;
         }
         panel.Render();
         PresentationTests.Layout(root);
         Assert.Null(panel.State.Expanded);
-        Assert.Equal(before.Where(key => reason != "removed" || key != chat.Key), Rows(panel).Select(c => c.Key));
+        Assert.Equal(before.Where(key => reason != "app-hidden" || panel.Conversations.Any(c => c.Key == key)), Rows(panel).Select(c => c.Key));
+    });
+
+    [Theory]
+    [InlineData("completed")]
+    [InlineData("left the short list")]
+    [InlineData("source unreadable")]
+    [InlineData("app closed")]
+    [InlineData("no records")]
+    public void AnExpandedChatStaysOpenUntilTheUserClosesIt(string change) => Run(() =>
+    {
+        var (panel, root, chat) = SetUp();
+        Toggle(panel, root, chat);
+        switch (change)
+        {
+            case "completed":
+                panel.Conversations = panel.Conversations.Replace(chat, chat with { Status = ConversationStatus.Completed, CompletedAt = DateTimeOffset.Now });
+                break;
+            case "left the short list": panel.Conversations = panel.Conversations.Remove(chat); panel.Recent = [chat]; break;
+            case "source unreadable": panel.Conversations = panel.Conversations.Remove(chat); panel.Recent = []; break;
+            case "app closed": panel.Conversations = panel.Conversations.Replace(chat, chat with { AppClosed = true }); break;
+            case "no records": panel.Groups = []; break;
+        }
+        for (var i = 0; i < 3; i++) { panel.Render(); PresentationTests.Layout(root); }
+        Assert.Equal(chat.Key, panel.State.Expanded);
+        Assert.Equal(chat.Key, Assert.Single(Rows(panel)).Key);
+        if (change == "source unreadable") Assert.Equal(ConversationStatus.Idle, Rows(panel)[0].Status);
+        if (change == "no records") Assert.Contains(PresentationTests.Tree(panel).OfType<TextBlock>(), t => t.Text == Loc.Get("conv.noSteps"));
+        Toggle(panel, root, chat);
+        Assert.Null(panel.State.Expanded);
+    });
+
+    [Fact]
+    public void AnApprovalKnownOnlyToTheRecentListStaysOpen() => Run(() =>
+    {
+        var (panel, root, chat) = SetUp(approvalApp: TargetApp.Claude);
+        Toggle(panel, root, chat);
+        panel.Conversations = panel.Conversations.Remove(chat); panel.Recent = [chat];
+        panel.Render(); PresentationTests.Layout(root);
+        Assert.Equal(chat.Key, Assert.Single(Rows(panel)).Key);
+        Assert.Contains(PresentationTests.Tree(panel).OfType<Button>(), b => b.Tag is KeyAction.Approve);
+    });
+
+    [Fact]
+    public void SendingAnApprovalKeepsTheChatOpenAndOffersTheChoicesOnlyOnRequest() => Run(() =>
+    {
+        var (panel, root, chat) = SetUp(approvalApp: TargetApp.Claude);
+        Toggle(panel, root, chat);
+        panel.ApprovalSent();
+        panel.Render(); PresentationTests.Layout(root);
+        Assert.Equal(chat.Key, panel.State.Expanded);
+        Assert.DoesNotContain(PresentationTests.Tree(panel).OfType<Button>(), b => b.Tag is KeyAction);
+        Click(PresentationTests.Tree(panel).OfType<Button>().Single(b => AutomationProperties.GetName(b) == Loc.Get("approval.show")));
+        PresentationTests.Layout(root);
+        Assert.Contains(PresentationTests.Tree(panel).OfType<Button>(), b => b.Tag is KeyAction.Approve);
+    });
+
+    [Fact]
+    public void AChangedCurrentStepShowsInTheList() => Run(() =>
+    {
+        var (panel, root, _) = SetUp();
+        var group = panel.Groups[0];
+        var index = group.PlanSteps.ToList().FindIndex(s => s.Status == WorkStatus.Doing);
+        panel.Groups = [group with { PlanSteps = group.PlanSteps.SetItem(index, new("A newly worded step", WorkStatus.Doing)) }];
+        panel.Render(); PresentationTests.Layout(root);
+        Assert.Contains(PresentationTests.Tree(panel).OfType<TextBlock>(), t => t.Text == "A newly worded step");
+    });
+
+    [Fact]
+    public void TheWindowFitsThePanel()
+    {
+        var source = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "../../../../..", "src", "AiKeypad"));
+        Assert.DoesNotMatch("<Window[^>]* Width=", System.IO.File.ReadAllText(System.IO.Path.Combine(source, "MainWindow.xaml")));
+        Assert.Contains("Width = PanelView.ShellWidth", System.IO.File.ReadAllText(System.IO.Path.Combine(source, "MainWindow.xaml.cs")));
+    }
+
+    [Fact]
+    public void EveryRowExpandsAndHasItsOwnOpenButton() => Run(() =>
+    {
+        var (panel, root, _) = SetUp();
+        panel.Groups = [];
+        var opened = new List<string>();
+        panel.OpenConversation = c => opened.Add(c.Key);
+        panel.Render(); PresentationTests.Layout(root);
+        foreach (var chat in Rows(panel))
+        {
+            var approval = chat.Ask?.Kind == AskKind.Approval;
+            Click((Button)Arrow(panel, chat).Tag);
+            Assert.Equal(chat.Key, opened[^1]);
+            var count = opened.Count;
+            Toggle(panel, root, chat);
+            Assert.Equal(count, opened.Count);
+            Assert.Equal(chat.Key, Assert.Single(Rows(panel)).Key);
+            if (!approval) Assert.Equal(chat.Key, panel.State.Expanded);
+            Toggle(panel, root, chat);
+            Assert.Equal(5, Rows(panel).Length);
+        }
+        Assert.Equal(5, opened.Count);
     });
 
     [Theory]
@@ -123,8 +218,11 @@ public sealed class Answer5Tests
         panel.Conversations = panel.Conversations.Replace(chat, chat with { RecordedAsk = null, Status = ConversationStatus.Running });
         panel.Render();
         PresentationTests.Layout(root);
-        Assert.Equal(before.Length, Rows(panel).Length);
+        Assert.Equal(chat.Key, Assert.Single(Rows(panel)).Key);
+        Assert.Equal(chat.Key, panel.State.Expanded);
         Assert.DoesNotContain(approved, b => b.IsDescendantOf(panel));
+        Toggle(panel, root, chat);
+        Assert.Equal(before.Length, Rows(panel).Length);
     });
 
     [Fact]
@@ -209,11 +307,11 @@ public sealed class Answer5Tests
     }
 
     private static Conversation[] Rows(PanelView panel) => PresentationTests.Tree(panel).OfType<Button>()
-        .Where(b => b.DataContext is Conversation && b.Height == 40)
+        .Where(b => b.DataContext is Conversation && b.Tag is Button)
         .Select(b => (Conversation)b.DataContext).ToArray();
 
-    private static Button Arrow(PanelView panel, Conversation chat) => (Button)PresentationTests.Tree(panel).OfType<Button>()
-        .Single(b => b.DataContext is Conversation c && c.Key == chat.Key && b.Tag is Button).Tag;
+    private static Button Arrow(PanelView panel, Conversation chat) => PresentationTests.Tree(panel).OfType<Button>()
+        .Single(b => b.DataContext is Conversation c && c.Key == chat.Key && b.Tag is Button);
 
     private static void Toggle(PanelView panel, FrameworkElement root, Conversation chat)
     {

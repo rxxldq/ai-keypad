@@ -43,13 +43,13 @@ internal static class Measurement
             var view = new PanelView { Metrics = metrics, DivisionEnabled = settings.Division };
             view.State.Collapsed = settings.ConversationsCollapsed;
             Theme.Apply(settings.Theme); metrics.Mark("theme");
-            var shell = new SoftSurface(view, "Shell", 32, new Thickness(11)) { Width = 364 };
+            var shell = new SoftSurface(view, "Shell", 32, new Thickness(11)) { Width = PanelView.ShellWidth };
             shell.Resources.MergedDictionaries.Add(Theme.Resources);
             void Render()
             {
                 view.Render();
-                shell.Measure(new Size(364, double.PositiveInfinity));
-                shell.Arrange(new Rect(0, 0, 364, shell.DesiredSize.Height));
+                shell.Measure(new Size(PanelView.ShellWidth, double.PositiveInfinity));
+                shell.Arrange(new Rect(0, 0, PanelView.ShellWidth, shell.DesiredSize.Height));
             }
             var renders = new RenderQueue(dispatcher, Render);
             await using var conversationLifetime = conversations;

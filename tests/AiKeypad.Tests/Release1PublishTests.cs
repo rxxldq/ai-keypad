@@ -376,7 +376,7 @@ public sealed class Release1ImageTests
             {
                 var row = PresentationTests.Tree(panel).OfType<Button>()
                     .Single(button => button.DataContext is Conversation chat && chat.Key == key && button.Tag is Button);
-                ((Button)row.Tag).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                row.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 PresentationTests.Layout(root);
             }
         }

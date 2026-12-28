@@ -49,6 +49,32 @@ public class ConversationServiceTests
         Assert.Equal(ConversationStatus.Completed, Assert.Single(result.Items).Status);
     }
     [Theory]
+    [InlineData("idle", -1, ConversationStatus.Completed)] // the app keeps the process after the turn
+    [InlineData("idle", -5, ConversationStatus.Idle)] // the end of an earlier turn says nothing about this one
+    [InlineData("busy", -1, ConversationStatus.Running)]
+    [InlineData("new_future_status", -1, ConversationStatus.Idle)]
+    public void ALiveIdleProcessWithAClosedTurnIsCompleted(string status, int edgeMinutes, ConversationStatus expected)
+    {
+        using var files = new ServiceFiles(); var runtime = Directory.CreateDirectory(files.FilePath("runtime")).FullName; var meta = Directory.CreateDirectory(files.FilePath("meta")).FullName;
+        File.WriteAllText(Path.Combine(meta, "local_a.json"), JsonSerializer.Serialize(new { sessionId = "one", cliSessionId = "cli", title = "虚构", turnOpenAt = Now.AddMinutes(-3), lastTurnEdgeAt = Now.AddMinutes(edgeMinutes) }));
+        File.WriteAllText(Path.Combine(runtime, "live.json"), JsonSerializer.Serialize(new { sessionId = "cli", hostSessionId = "one", pid = 123, status, statusUpdatedAt = Now }));
+        var item = Assert.Single(new ClaudeConversationSource(meta, runtime, _ => true).Read().Items);
+        Assert.Equal(expected, item.Status);
+        Assert.Equal(expected == ConversationStatus.Completed ? Now.AddMinutes(-1) : null, item.CompletedAt);
+    }
+    // The chat list and the work window read the same files with their own code; they must give the same answer.
+    [Theory]
+    [InlineData("idle", -5, true)] [InlineData("idle", 1, false)] // 1: a newer message whose turn has not opened yet
+    [InlineData("new_future_status", -5, false)] [InlineData("", -5, false)] [InlineData("busy", -5, false)]
+    public void ChatListAndWorkWindowAgreeOnWhatIsFinished(string status, int messageMinutes, bool finished)
+    {
+        using var files = new ServiceFiles(); var runtime = Directory.CreateDirectory(files.FilePath("runtime")).FullName; var meta = Directory.CreateDirectory(files.FilePath("meta")).FullName; var missing = files.FilePath("missing");
+        File.WriteAllText(Path.Combine(meta, "local_a.json"), JsonSerializer.Serialize(new { sessionId = "one", cliSessionId = "cli", title = "虚构", turnOpenAt = Now.AddMinutes(-5), lastTurnEdgeAt = Now, latestUserFrameAt = Now.AddMinutes(messageMinutes) }));
+        File.WriteAllText(Path.Combine(runtime, "live.json"), JsonSerializer.Serialize(new { sessionId = "cli", hostSessionId = "one", pid = 123, status, statusUpdatedAt = Now }));
+        Assert.Equal(finished, Assert.Single(new ClaudeConversationSource(meta, runtime, _ => true).Read().Items).Status == ConversationStatus.Completed);
+        Assert.Equal(finished, WorkStatus.IsEnded(Assert.Single(new WorkMonitorCollector(new(missing, meta, runtime, missing, missing, missing), _ => true).Read().Tasks).Status));
+    }
+    [Theory]
     [InlineData("running", ConversationStatus.Running)] [InlineData("waiting_for_input", ConversationStatus.Waiting)]
     [InlineData("error", ConversationStatus.Error)] [InlineData("completed", ConversationStatus.Completed)] [InlineData("unknown", ConversationStatus.Idle)]
     public void NimbalystReadsLocalDatabaseAndUnknownStaysIdle(string status, ConversationStatus expected)

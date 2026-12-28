@@ -243,7 +243,7 @@ public class UiFeedbackTests
     }
 
     [Fact]
-    public void RowsOpenDirectlyAndOnlyRecordArrowsExpand()
+    public void RowsExpandAndOnlyTheOpenButtonLeavesThePanel()
     {
         PresentationTests.Sta(() =>
         {
@@ -258,12 +258,12 @@ public class UiFeedbackTests
             Assert.Equal(ConversationStatus.Completed, ((Conversation)ordered[1].DataContext).Status);
             var running = ordered.Single(b => ((Conversation)b.DataContext).Status == ConversationStatus.Running);
             running.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal(ConversationStatus.Running, opened?.Status);
-            Assert.Null(panel.State.Expanded);
-            Assert.IsType<Button>(running.Tag).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal(opened?.Key, panel.State.Expanded);
+            Assert.Null(opened);
+            Assert.Equal(((Conversation)running.DataContext).Key, panel.State.Expanded);
             Assert.Contains(Loc.Get("division.seeAll"), GuideFixture.Texts(panel));
-            Assert.Null(ordered.Single(b => ((Conversation)b.DataContext).Status == ConversationStatus.Idle).Tag);
+            Assert.IsAssignableFrom<Button>(running.Tag).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(ConversationStatus.Running, opened?.Status);
+            Assert.All(ordered, b => Assert.IsAssignableFrom<Button>(b.Tag));
         });
     }
 

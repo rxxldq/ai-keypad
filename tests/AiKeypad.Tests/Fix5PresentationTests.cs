@@ -92,7 +92,8 @@ public sealed class Fix5PresentationTests
             panel.State.Toggle(conversation.Key);
             panel.Render();
             Layout(panel);
-            AssertSingleLine(panel, "对话 " + flat);
+            // An expanded chat shows its whole title, on up to three lines.
+            Assert.Equal(TextWrapping.Wrap, Assert.Single(Labels(panel), label => label.Text == "对话 " + flat).TextWrapping);
             AssertSingleLine(panel, "分工 " + flat);
             Assert.Contains(Names(panel), name => name.StartsWith("对话 " + flat + " "));
 
@@ -101,8 +102,9 @@ public sealed class Fix5PresentationTests
             panel.Render();
             Layout(panel);
             AssertSingleLine(panel, "项目 " + flat);
-            Assert.Equal(2, Labels(panel).Count(label => label.Text == "对话 " + flat));
-            Assert.Equal(2, Names(panel).Count(name => name.StartsWith("对话 " + flat + " ")));
+            // It waits for an answer, so it stands above the projects and is not repeated inside one.
+            AssertSingleLine(panel, "对话 " + flat);
+            Assert.Single(Names(panel), name => name.StartsWith("对话 " + flat + " "));
             Assert.Contains(Names(panel), name => name.StartsWith("项目 " + flat + " "));
             Assert.Equal("对话 " + raw, panel.Recent[0].Title);
             Assert.Equal("项目 " + raw, panel.Projects[0].Name);
@@ -115,8 +117,9 @@ public sealed class Fix5PresentationTests
             work.Render();
             Layout(work);
             AssertSingleLine(work, "任务 " + flat);
-            AssertSingleLine(work, "管理 " + flat);
-            AssertSingleLine(work, "分工 " + flat);
+            // Tasks may use a second line on the detail page; their line breaks are still gone.
+            foreach (var what in new[] { "管理 " + flat, "分工 " + flat })
+                Assert.Equal(TextTrimming.CharacterEllipsis, Assert.Single(Labels(work), label => label.Text == what).TextTrimming);
             var plan = Assert.Single(Labels(work), label => label.Text == "计划详情\n保留换行");
             Assert.Equal(TextWrapping.Wrap, plan.TextWrapping);
             Assert.Equal("任务 " + raw, work.Groups[0].Title);

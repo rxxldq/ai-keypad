@@ -335,11 +335,13 @@ public sealed class AnswerTests
                     var rows = Logical(view).OfType<Button>().Where(b => b.DataContext is Conversation).ToArray();
                     Assert.Equal((closed ? recent : c).Key, ((Conversation)rows[0].DataContext).Key);
                     var row = rows.Single(b => ((Conversation)b.DataContext).Key == c.Key);
-                    Assert.Null(row.Tag);
                     Assert.Equal(!closed, AutomationProperties.GetName(row).Contains(Loc.Get("answer.needsAnswer"), StringComparison.Ordinal));
                     string? opened = null;
                     view.OpenConversation = chat => opened = chat.Key;
                     Click(row);
+                    Assert.Null(opened);
+                    Assert.Equal(c.Key, view.State.Expanded);
+                    Click(Assert.IsAssignableFrom<Button>(row.Tag));
                     Assert.Equal(c.Key, opened);
                     PresentationTests.Save($"{(english ? "en" : "zh")}-{palette}-{(closed ? "closed" : "running")}", view, "answer1-fix2");
                 }
@@ -465,8 +467,7 @@ public sealed class AnswerTests
 
     private static void Expand(PanelView view, Conversation c)
     {
-        var arrow = Logical(view).OfType<Button>().Single(b => AutomationProperties.GetName(b) == Loc.Format("approval.respond", c.DisplayTitle));
-        Click(arrow);
+        Click(Logical(view).OfType<Button>().Single(b => b.Tag is Button && b.DataContext is Conversation chat && chat.Key == c.Key));
     }
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     private static IEnumerable<DependencyObject> Logical(DependencyObject root)

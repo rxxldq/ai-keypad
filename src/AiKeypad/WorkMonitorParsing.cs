@@ -14,6 +14,8 @@ internal sealed record WorkMonitorTrace(string Turn, string Model, string Effort
 {
     public DateTimeOffset? StartedAt { get; init; }
     public DateTimeOffset? EndedAt { get; init; }
+    // When the user last wrote while the turn was running.
+    public DateTimeOffset? QueuedAt { get; init; }
     public string ProjectPath { get; init; } = "";
     public string What { get; init; } = "";
     public string TaskId { get; init; } = "";
@@ -113,6 +115,8 @@ internal static class WorkMonitorParsing
     {
         var type = S(r, "type"); var message = P(r, "message");
         if (type == "queue-operation") return progressOnly ? null : AgentNotice(r);
+        if (type == "attachment")
+            return S(P(r, "attachment"), "type") == "queued_command" ? JsonSerializer.SerializeToElement(new { type = "queued", timestamp = S(r, "timestamp") }) : null;
         if (type is not ("assistant" or "user")) return null;
         // Replayed history (api-request-blob and the like) has another type; a line with no time cannot be placed.
         if (type == "assistant" && S(r, "timestamp").Length == 0) return null;

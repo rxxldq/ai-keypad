@@ -10,7 +10,7 @@ public sealed class Answer2Tests
     [Theory]
     [InlineData("question")]
     [InlineData("nimbalyst approval")]
-    public void WaitingRowOpensDirectlyWithoutAnArrow(string scenario) => PresentationTests.Sta(() =>
+    public void WaitingRowExpandsAndItsButtonOpensTheApp(string scenario) => PresentationTests.Sta(() =>
     {
         var view = Fixture.Panel();
         var chat = view.Conversations.First() with { App = TargetApp.Nimbalyst, Status = ConversationStatus.Waiting };
@@ -21,10 +21,13 @@ public sealed class Answer2Tests
         Conversation? opened = null;
         view.OpenConversation = c => opened = c;
         view.Render();
-        var row = Assert.Single(Descendants(view).OfType<Button>(), b => b.DataContext is Conversation);
+        var row = Assert.Single(Descendants(view).OfType<Button>(), b => b.DataContext is Conversation && b.Tag is Button);
         row.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.Null(opened);
+        Assert.Equal(chat.Key, view.State.Expanded);
+        Assert.Contains(Descendants(view).OfType<TextBlock>(), t => t.Text == Loc.Get("conv.answerThere"));
+        ((Button)row.Tag).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(chat, opened);
-        Assert.Null(row.Tag);
     });
 
     [Theory]
@@ -106,10 +109,10 @@ public sealed class Answer2Tests
         Loc.Choose(UiLanguage.English);
         try
         {
-            Assert.Equal("When AI has a question, its row turns red. Click it to go there.",
+            Assert.Equal("When AI has a question, its row turns red. Click Open to answer.",
                 Loc.Get("guide.how.waiting") + " " + Loc.Get("guide.how.waiting.desc"));
             Loc.Choose(UiLanguage.Chinese);
-            Assert.Equal("AI 有问题时会标红，点一下就到那条对话。",
+            Assert.Equal("AI 有问题时会标红，点“打开”去回答。",
                 Loc.Get("guide.how.waiting") + Loc.Get("guide.how.waiting.desc"));
         }
         finally { Loc.Choose(UiLanguage.Chinese); }

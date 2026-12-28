@@ -324,7 +324,7 @@ public sealed class Stage6dTests
             Assert.DoesNotContain(Loc.Get("guide.about.feedback"), GuideFixture.Texts(three));
             Assert.Contains(Loc.Get("guide.about.feedback"), GuideFixture.Texts(four));
             Assert.Contains(Loc.Get("guide.about.copyright"), GuideFixture.Texts(four));
-            Assert.Equal("1.0.1", GuideView.VersionText()); Assert.Contains("1.0.0", GuideFixture.Texts(three)); Assert.Contains("GPL-3.0", GuideFixture.Texts(three));
+            Assert.Equal("1.1.0", GuideView.VersionText()); Assert.Contains("1.0.0", GuideFixture.Texts(three)); Assert.Contains("GPL-3.0", GuideFixture.Texts(three));
         });
     }
     [Fact]
@@ -474,7 +474,7 @@ public sealed class Stage6dTests
             PresentationTests.Layout(root);
             var texts = PresentationTests.Tree(root).OfType<TextBlock>().ToArray();
             var title = texts.First(t => t.Text == conversation.Title);
-            var plan = texts.Single(t => t.Text.StartsWith(Loc.Format("plan.progress", 2, 4, "").Trim(), StringComparison.Ordinal));
+            var plan = texts.Single(t => t.Text == panel.Groups.Single(g => g.Key == conversation.Key).PlanSteps[0].Text);
             var titleX = title.TranslatePoint(new Point(), root).X;
             Assert.Equal(titleX, plan.TranslatePoint(new Point(), root).X, .5);
         });

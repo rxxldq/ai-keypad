@@ -337,15 +337,15 @@ public sealed class LanguageWindowTests
                     .Concat(FixtureEn.LongGroups.SelectMany(g => new[] { g.Title }.Concat(g.Assignments.Select(a => a.What)).Concat(g.PlanSteps.Select(s => s.Text)))).Concat(FixtureEn.Projects.Select(p => p.Name))
                     .Concat(FixtureEn.Recommendations.Select(r => r.Title)).Append("Keypad lag check"));
                 var views = new List<(string Name, FrameworkElement View, double Width)>();
-                var normal = FixtureEn.Panel(); views.Add(("panel", normal, 364));
-                var open = FixtureEn.Panel(); open.State.Toggle(FixtureEn.Conversations[1].Key); views.Add(("panel-open", open, 364));
-                var approve = FixtureEn.Panel(); approve.Target = new(1, TargetApp.Codex); approve.State.Toggle(FixtureEn.Conversations[0].Key); views.Add(("panel-approve", approve, 364));
-                var collapsed = FixtureEn.Panel(); collapsed.State.Collapsed = true; views.Add(("panel-collapsed", collapsed, 364));
-                var projects = FixtureEn.Panel(); projects.State.ToggleProjects(); projects.State.ToggleProject(FixtureEn.Projects[0].Key); views.Add(("panel-projects", projects, 364));
-                var empty = FixtureEn.Panel(); empty.Conversations = []; empty.Target = default; empty.Quotas = new([new(TargetApp.Claude, 62, 38, null, null, DateTimeOffset.Now.AddMinutes(-47), true, 47), new(TargetApp.Codex, null, null, null, null, null, true, null)], null); views.Add(("panel-empty", empty, 364));
-                var unadapted = FixtureEn.Panel(); unadapted.Target = new(1, new TargetApp("vscode")); views.Add(("panel-unadapted", unadapted, 364));
+                var normal = FixtureEn.Panel(); views.Add(("panel", normal, PanelView.ShellWidth));
+                var open = FixtureEn.Panel(); open.State.Toggle(FixtureEn.Conversations[1].Key); views.Add(("panel-open", open, PanelView.ShellWidth));
+                var approve = FixtureEn.Panel(); approve.Target = new(1, TargetApp.Codex); approve.State.Toggle(FixtureEn.Conversations[0].Key); views.Add(("panel-approve", approve, PanelView.ShellWidth));
+                var collapsed = FixtureEn.Panel(); collapsed.State.Collapsed = true; views.Add(("panel-collapsed", collapsed, PanelView.ShellWidth));
+                var projects = FixtureEn.Panel(); projects.State.ToggleProjects(); projects.State.ToggleProject(FixtureEn.Projects[0].Key); views.Add(("panel-projects", projects, PanelView.ShellWidth));
+                var empty = FixtureEn.Panel(); empty.Conversations = []; empty.Target = default; empty.Quotas = new([new(TargetApp.Claude, 62, 38, null, null, DateTimeOffset.Now.AddMinutes(-47), true, 47), new(TargetApp.Codex, null, null, null, null, null, true, null)], null); views.Add(("panel-empty", empty, PanelView.ShellWidth));
+                var unadapted = FixtureEn.Panel(); unadapted.Target = new(1, new TargetApp("vscode")); views.Add(("panel-unadapted", unadapted, PanelView.ShellWidth));
                 var brief = new WorkView { Groups = FixtureEn.Groups }; views.Add(("work-brief", brief, 452));
-                var detail = new WorkView { Detail = true, Groups = FixtureEn.Groups, SelectedKey = FixtureEn.Conversations[1].Key }; views.Add(("work-detail", detail, 790));
+                var detail = new WorkView { Detail = true, Groups = FixtureEn.Groups, SelectedKey = FixtureEn.Conversations[1].Key }; views.Add(("work-detail", detail, WorkView.DetailWidth + 22));
                 var launcher = new LauncherView { Quotas = FixtureEn.Quotas, Results = FixtureEn.Recommendations }; views.Add(("launcher", launcher, 620));
                 var stale = new LauncherView { Quotas = new([new(TargetApp.Claude, 62, 38, null, null, DateTimeOffset.Now.AddMinutes(-47), true, 47), new(TargetApp.Codex, 8, 54, null, null, DateTimeOffset.Now, false, 0)], null), Results = FixtureEn.Recommendations }; views.Add(("launcher-stale", stale, 620));
                 foreach (var (name, view, _) in views)

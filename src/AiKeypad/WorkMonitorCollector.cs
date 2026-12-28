@@ -229,7 +229,9 @@ internal sealed class WorkMonitorCollector(WorkMonitorPaths paths, Func<int, boo
                 var state = S(runtime, "status"); var edge = ConversationRules.Time(S(m, "lastTurnEdgeAt"));
                 var userFrame = ConversationRules.Time(S(m, "latestUserFrameAt"));
                 var start = new[] { ConversationRules.Time(S(m, "turnOpenAt")), userFrame }.Max();
-                var status = state == "busy" ? WorkStatus.Running : state.Contains("waiting", StringComparison.OrdinalIgnoreCase) ? WorkStatus.Pending : state == "idle" ? WorkStatus.Idle : edge > DateTimeOffset.MinValue && edge >= start ? WorkStatus.EndedMetadata : WorkStatus.UnknownIdle;
+                var status = state == "busy" ? WorkStatus.Running : state.Contains("waiting", StringComparison.OrdinalIgnoreCase) ? WorkStatus.Pending :
+                    // Same rule as the chat list: a live idle process is as finished as one that has gone; an unknown state is neither.
+                    (state == "idle" || P(runtime, "status").ValueKind != JsonValueKind.String) && edge > DateTimeOffset.MinValue && edge >= start ? WorkStatus.EndedMetadata : state == "idle" ? WorkStatus.Idle : WorkStatus.UnknownIdle;
                 WorkMonitorTrace? t = null; string? transcript = null;
                 if (Guid.TryParse(cli, out _))
                 {
@@ -242,9 +244,10 @@ internal sealed class WorkMonitorCollector(WorkMonitorPaths paths, Func<int, boo
                 }
                 else _notices.Add("Claude " + id + "：cliSessionId transcript 缺失或不唯一");
                 // A matching user record can carry an unfinished plan across turns. An unseen user turn cannot.
+                // A message sent while the turn runs is recorded as queued, not as a user turn: same turn, same plan.
                 var metadataTurn = S(m, "latestUserFrameId");
                 if (metadataTurn.Length == 0) metadataTurn = S(m, "turnId");
-                if (t is not null && (metadataTurn.Length > 0 ? metadataTurn != t.Turn :
+                if (t is not null && start != t.QueuedAt && (metadataTurn.Length > 0 ? metadataTurn != t.Turn :
                     start > (t.StartedAt ?? DateTimeOffset.MinValue) && userFrame != t.StartedAt))
                     t = t with { Plan = [], Model = "" };
                 all.Add(new("Claude:" + id, "Claude", id, Safe(S(m, "title")), Safe(S(m, "cwd")), "", "Claude / " + id,

@@ -16,10 +16,40 @@ internal sealed class WorkView : StackPanel
     internal ImmutableArray<WorkGroup> Groups { get; set; } = [];
     internal Action<bool>? Switch { get; set; }
     internal Action? Close { get; set; }
+    internal Action? Resized { get; set; }
     internal Action<string>? Open { get; set; }
     internal Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.Now;
     internal const int MaxShown = 6;
+    internal const double DetailWidth = 820, DetailWidthWithoutPlan = 640;
+    private const double TaskLine = 20;
     private readonly HashSet<string> _unfolded = [];
+    // Which tasks are open on the detail page. Set once when the page opens; after that only the user changes it.
+    private readonly Dictionary<string, bool> _open = [];
+    private bool _settled;
+    private readonly Dictionary<string, Button> _headers = [];
+    private readonly Dictionary<string, double> _bars = [];
+    // A fresh look at the page: the chosen task open, or everything still at work when none was chosen.
+    internal void Select(string? key)
+    {
+        SelectedKey = key; _open.Clear(); _settled = false;
+        _restoreOffset = -1; Scroll.ScrollToTop();
+    }
+    private void Settle(WorkGroup[] owned)
+    {
+        if (_settled || owned.Length == 0) return;
+        _settled = true;
+        foreach (var g in owned)
+            if (!_open.ContainsKey(g.Key) && (SelectedKey is null ? WorkStatus.IsLive(g.Status) : g.Key == SelectedKey)) _open[g.Key] = true;
+        if (_open.Count == 0) _open[owned[0].Key] = true;
+    }
+    // A refresh redraws the page; only a changed number moves the bar.
+    private FrameworkElement PlanBar(WorkGroup g)
+    {
+        var fraction = (double)g.PlanDone / g.PlanTotal;
+        var bar = SoftUi.Bar(fraction, fromFraction: _bars.GetValueOrDefault(g.Key, fraction));
+        _bars[g.Key] = fraction;
+        return bar;
+    }
     private double _maximumHeight = 1000;
     private static bool HasPlan(WorkGroup g) => g.PlanTotal > 0;
     internal readonly ScrollViewer Scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
@@ -42,10 +72,11 @@ internal sealed class WorkView : StackPanel
     internal void Render(double maximumHeight = 1000)
     {
         KeepScroll();
-        _maximumHeight = maximumHeight; Children.Clear(); _sections.Clear();
+        var focused = _headers.FirstOrDefault(h => h.Value.IsKeyboardFocused).Key;
+        _maximumHeight = maximumHeight; Children.Clear(); _sections.Clear(); _headers.Clear();
         if (Progress) { RenderProgress(maximumHeight); return; }
         // Without any plan the right-hand column is empty, so the detail window is narrower.
-        Width = !Detail ? 430 : Groups.Any(g => !g.IsUnassigned && HasPlan(g)) ? 768 : 580;
+        Width = !Detail ? 430 : Groups.Any(g => !g.IsUnassigned && HasPlan(g)) ? DetailWidth : DetailWidthWithoutPlan;
         var titleWidth = Loc.IsChinese ? 88 : 124;
         var title = SoftUi.Text(Loc.Get("work.title"), 15, "Ink", true);
         var count = SoftUi.Text(Loc.Format("work.count", Groups.Count(g => !g.IsUnassigned && WorkStatus.IsLive(g.Status))), 12.5, "InkSecondary"); count.Margin = new(12, 0, 0, 0);
@@ -54,6 +85,7 @@ internal sealed class WorkView : StackPanel
         Children.Add(heading);
         var stack = new StackPanel(); var owned = Groups.Where(g => !g.IsUnassigned).OrderBy(g => Detail ? g.Key == SelectedKey ? 0 : 1 : g.Status == WorkStatus.Waiting ? 0 : 1).ToArray();
         if (owned.Length == 0) { var empty = SoftUi.Text(Loc.Get("work.empty"), 13, "Secondary"); empty.Margin = new(22, 28, 22, 28); stack.Children.Add(empty); }
+        if (Detail) Settle(owned);
         foreach (var group in owned)
         {
             var section = Detail ? Detailed(group) : Brief(group);
@@ -69,6 +101,7 @@ internal sealed class WorkView : StackPanel
         }
         Scroll.Content = new SoftSurface(stack); Scroll.MaxHeight = Math.Max(80, maximumHeight - 64); Children.Add(Scroll);
         Loaded -= Locate; Loaded += Locate;
+        if (focused is not null && _headers.TryGetValue(focused, out var header)) { UpdateLayout(); header.Focus(); }
     }
     private void RenderProgress(double maximumHeight)
     {
@@ -158,23 +191,51 @@ internal sealed class WorkView : StackPanel
         var status = BriefState(g, ongoing, active);
         var subtitle = SoftUi.Columns([-1, 40], SoftUi.Text(status, 12.5, "Secondary"), SoftUi.RightText(g.PlanTotal > 0 ? $"{g.PlanDone}/{g.PlanTotal}" : "", 13, "Secondary")); subtitle.Margin = new(28, 3, 0, 0);
         var stack = SoftUi.Stack(header, subtitle);
-        if (g.PlanTotal > 0) { var bar = SoftUi.Bar((double)g.PlanDone / g.PlanTotal); bar.Margin = new(28, 7, 0, 0); stack.Children.Add(bar); }
+        if (g.PlanTotal > 0) { var bar = PlanBar(g); bar.Margin = new(28, 7, 0, 0); stack.Children.Add(bar); }
         var border = new Border { Child = stack, Padding = new(14, 13, 16, 12), Cursor = System.Windows.Input.Cursors.Hand };
-        border.MouseLeftButtonUp += (_, _) => { SelectedKey = g.Key; Switch?.Invoke(true); };
+        border.MouseLeftButtonUp += (_, _) => { SelectedKey = g.Key; _open[g.Key] = true; Switch?.Invoke(true); };
         if (SelectedKey == g.Key) border.SetResourceReference(Border.BackgroundProperty, "Selection"); return border;
     }
     private FrameworkElement Detailed(WorkGroup g)
     {
-        var now = Clock();
-        var title = SoftUi.Title(GroupTitle(g), 17, "Text", true); title.ToolTip = UiText.Safe(GroupTitle(g));
-        var open = SoftUi.Button(Loc.Get("work.open"), "more", () => Open?.Invoke(g.Key), 32); open.Width = 96;
-        var openParts = (StackPanel)open.Content; var arrow = (FrameworkElement)openParts.Children[0]; openParts.Children.RemoveAt(0); arrow.Margin = new(5, 0, 0, 0); openParts.Children.Add(arrow);
-        title.MaxWidth = g.Status == WorkStatus.Waiting ? (Loc.IsChinese ? 180 : 150) : 230;
-        var app = SoftUi.Text(AppLabel(g.App), 12, "Secondary"); app.Margin = new(10, 0, 0, 0);
-        var name = new StackPanel { Orientation = Orientation.Horizontal }; name.Children.Add(title); name.Children.Add(app);
-        if (g.Status == WorkStatus.Waiting) { var tag = new SoftSurface(SoftUi.Text(Loc.Get("state.waiting"), 12, "PrimaryText", true), "Primary", 9, new Thickness(9, 2, 9, 2)) { Margin = new(10, 0, 0, 0) }; name.Children.Add(tag); }
-        var header = SoftUi.Columns([-1, 96], name, open);
-        var left = SoftUi.Stack(header);
+        var opened = _open.GetValueOrDefault(g.Key);
+        var body = new StackPanel();
+        body.Children.Add(Header(g, opened));
+        if (opened) body.Children.Add(Contents(g));
+        return new Border { Child = body };
+    }
+    // Same rule as the panel: the row opens and closes the task, only its button leaves for the AI app.
+    private FrameworkElement Header(WorkGroup g, bool opened)
+    {
+        var waiting = g.Status == WorkStatus.Waiting; var live = WorkStatus.IsLive(g.Status);
+        var title = SoftUi.Title(GroupTitle(g), 15, "Text", true); title.ToolTip = UiText.Safe(GroupTitle(g));
+        var step = g.PlanSteps.FirstOrDefault(p => p.Status == WorkStatus.Doing)?.Text;
+        var state = opened || !live ? WorkStatus.Label(g.Status) : BriefState(g, g.Assignments.Count(a => a.Status == WorkStatus.Active), step);
+        var time = g.StartedAt is not { } started ? "" : g.Status == WorkStatus.Active ? WorkText.Elapsed(started, Clock()) : !live && g.Activity > started ? WorkText.Took(started, g.Activity) : "";
+        var app = SoftUi.Text(AppLabel(g.App), 12, "Secondary");
+        var status = SoftUi.Title(state, 12, waiting ? "Error" : live ? "Accent" : "Secondary", waiting); status.Margin = new(10, 0, 0, 0);
+        var facts = SoftUi.Columns([0, -1], app, status); facts.ColumnDefinitions[0].Width = GridLength.Auto; facts.Margin = new(0, 3, 0, 0);
+        var texts = SoftUi.Stack(title, facts); texts.VerticalAlignment = VerticalAlignment.Center;
+        var numbers = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        if (HasPlan(g) && !opened) numbers.Children.Add(SoftUi.RightText($"{g.PlanDone}/{g.PlanTotal}", 13, "Text")); // Open, the plan itself says it.
+        if (time.Length > 0) { var duration = SoftUi.RightText(time, 12, "Secondary"); duration.Margin = new(0, 3, 0, 0); numbers.Children.Add(duration); }
+        var open = SoftUi.Button(Loc.Get("conv.open"), action: () => Open?.Invoke(g.Key), height: 28);
+        open.Width = 52; open.CornerRadius = new(14); open.Margin = new(0, 0, 20, 0); open.VerticalAlignment = VerticalAlignment.Center;
+        var openName = Loc.Format("conv.openNamed", AppLabel(g.App), title.Text); open.ToolTip = openName; System.Windows.Automation.AutomationProperties.SetName(open, openName);
+        var cells = SoftUi.Columns([18, 12, -1, 12, 0, 16, 14], SoftUi.Icon(BriefIcon(g.Status), 16, waiting ? "Error" : live ? "Accent" : "Secondary"), new Border(), texts, new Border(), numbers, new Border(), SoftUi.Icon(opened ? "fold" : "open", 13, "Secondary"));
+        cells.ColumnDefinitions[4].Width = GridLength.Auto; cells.Margin = new(20, 0, 20 + open.Width + 12, 0);
+        var row = SoftUi.Row(cells); row.Focusable = true; row.Height = 66;
+        var name = $"{title.Text} {AppLabel(g.App)} {state}";
+        System.Windows.Automation.AutomationProperties.SetName(row, name);
+        System.Windows.Automation.AutomationProperties.SetItemStatus(row, Loc.Get(opened ? "conv.expanded" : "conv.folded"));
+        row.Click += (_, _) => { _open[g.Key] = !_open.GetValueOrDefault(g.Key); Render(_maximumHeight); Resized?.Invoke(); };
+        _headers[g.Key] = row;
+        open.HorizontalAlignment = HorizontalAlignment.Right;
+        var layers = new Grid(); layers.Children.Add(row); layers.Children.Add(open); return layers;
+    }
+    private FrameworkElement Contents(WorkGroup g)
+    {
+        var now = Clock(); var left = new StackPanel();
         var finished = g.Status is WorkStatus.Done or WorkStatus.Failed or WorkStatus.Aborted;
         // The newest executors lead; the rest wait behind one fold row until asked for.
         var unfolded = _unfolded.Contains(g.Key); var folded = !unfolded && g.Assignments.Length > MaxShown;
@@ -186,19 +247,19 @@ internal sealed class WorkView : StackPanel
         if (HasPlan(g))
         {
             var plan = new StackPanel { Margin = new(22, 0, 0, 0) };
-            plan.Children.Add(SoftUi.Columns([-1, 50], SoftUi.Text(Loc.Get("work.plan"), 12, "Secondary"), SoftUi.Text($"{g.PlanDone} / {g.PlanTotal}", 12, "Secondary")));
+            var heading = SoftUi.Columns([-1, 50], SoftUi.Text(Loc.Get("work.plan"), 13, "Text", true), SoftUi.RightText($"{g.PlanDone} / {g.PlanTotal}", 12, "Secondary")); plan.Children.Add(heading);
+            var bar = PlanBar(g); bar.Margin = new(0, 8, 0, 4); plan.Children.Add(bar);
             foreach (var step in g.PlanSteps)
             {
-                var icon = step.Status == WorkStatus.Done ? "ok" : step.Status == WorkStatus.Doing ? "run" : "wait";
-                var text = SoftUi.Text(step.Text, 12.5, step.Status == WorkStatus.Doing ? "Text" : "Secondary", step.Status == WorkStatus.Doing); text.TextWrapping = TextWrapping.Wrap; text.TextTrimming = TextTrimming.None;
-                var row = SoftUi.Columns([22, -1], SoftUi.Icon(icon, 14, step.Status == WorkStatus.Doing ? "Accent" : "Secondary"), text);
-                row.Margin = new(0, 6, 0, 0); plan.Children.Add(row);
+                var doing = step.Status == WorkStatus.Doing;
+                var icon = SoftUi.Icon(step.Status == WorkStatus.Done ? "ok" : doing ? "run" : "wait", 14, doing ? "Accent" : "Secondary"); icon.VerticalAlignment = VerticalAlignment.Top; icon.Margin = new(0, 3, 0, 0); icon.HorizontalAlignment = HorizontalAlignment.Left;
+                var text = SoftUi.Text(step.Text, 13, doing ? "Text" : "Secondary", doing); text.TextWrapping = TextWrapping.Wrap; text.TextTrimming = TextTrimming.None; text.LineHeight = TaskLine;
+                var row = SoftUi.Columns([24, -1], icon, text); row.Margin = new(0, 8, 0, 0); plan.Children.Add(row);
             }
             var planBorder = new Border { Child = plan, BorderThickness = new(1, 0, 0, 0) }; planBorder.SetResourceReference(Border.BorderBrushProperty, "Line");
-            body = SoftUi.Columns([-1, 26, 232], left, new Border(), planBorder);
+            body = SoftUi.Columns([-1, 26, 270], left, new Border(), planBorder);
         }
-        var section = new Border { Child = body, Padding = new(22, 17, 22, 13) };
-        if (SelectedKey == g.Key) section.SetResourceReference(Border.BackgroundProperty, "Selection"); return section;
+        return new Border { Child = body, Padding = new(22, 6, 22, 20) };
     }
     private UIElement FoldRow(WorkGroup g, int hidden, bool unfolded)
     {
@@ -212,8 +273,10 @@ internal sealed class WorkView : StackPanel
     {
         var circle = new Border { Width = 12, Height = 12, CornerRadius = new(6), BorderThickness = new(1.8), VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 3, 0, 0) };
         circle.SetResourceReference(Border.BorderBrushProperty, "Accent"); if (manager) circle.SetResourceReference(Border.BackgroundProperty, "Accent");
-        var marker = new Grid { Width = 22, Height = 49, HorizontalAlignment = HorizontalAlignment.Left };
-        var line = new Border { Width = 1.4, Margin = new(0, manager ? 9 : 0, 0, last ? 40 : 0), HorizontalAlignment = HorizontalAlignment.Center }; line.SetResourceReference(Border.BackgroundProperty, "Inset"); marker.Children.Add(line); marker.Children.Add(circle);
+        var marker = new Grid { Width = 22, HorizontalAlignment = HorizontalAlignment.Left };
+        var line = new Border { Width = 1.4, Margin = new(0, manager ? 9 : 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
+        if (last) { line.VerticalAlignment = VerticalAlignment.Top; line.Height = manager ? 0 : 9; } // The line ends at the last person.
+        line.SetResourceReference(Border.BackgroundProperty, "Inset"); marker.Children.Add(line); marker.Children.Add(circle);
         // A route record names the model that was asked for; it is shown by name and marked as routed, never as unknown.
         var routed = link == WorkLink.Unconfirmed && !who.Observed && who.ModelId.Length > 0;
         var model = who.Observed || routed ? who.DisplayName : Loc.Get("work.modelUnknown");
@@ -223,12 +286,13 @@ internal sealed class WorkView : StackPanel
         if (link == WorkLink.Inferred) { var inferred = new System.Windows.Documents.Run(" " + Loc.Get("work.inferredTag")) { FontSize = 11, FontWeight = FontWeights.Normal }; inferred.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, "Secondary"); modelText.Inlines.Add(inferred); }
         var modelLines = SoftUi.Stack(modelText); if (strength.Length > 0) modelLines.Children.Add(SoftUi.Text(strength, 12, "Secondary"));
         // With no task text the role takes the first line instead of leaving it blank.
-        var taskLines = what.Length > 0 ? SoftUi.Stack(SoftUi.Title(what, 13.5)) : SoftUi.Stack(SoftUi.Text(role, 13.5));
+        var task = SoftUi.Title(what.Length > 0 ? what : role, 13.5); task.TextWrapping = TextWrapping.Wrap; task.LineHeight = TaskLine; task.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; task.MaxHeight = 2 * TaskLine; task.ToolTip = UiText.Safe(task.Text);
+        var taskLines = SoftUi.Stack(task); taskLines.Margin = new(0, 0, 14, 16);
         if (what.Length > 0 && role.Length > 0) taskLines.Children.Add(SoftUi.Text(role, 12, "Secondary"));
         var timing = end is { } finish && start is { } begin ? WorkText.Took(begin, finish) : start is { } t ? WorkText.Started(t, now) : dispatched is { } d ? Loc.Format("time.dispatchedAt", d.ToLocalTime().ToString("HH:mm")) : "";
         var state = SoftUi.Text(WorkStatus.Label(status), 12, status == WorkStatus.Waiting ? "Error" : status == WorkStatus.Active ? "Accent" : "Secondary"); state.HorizontalAlignment = HorizontalAlignment.Right;
         var time = SoftUi.Text(timing, 12, "Secondary"); time.HorizontalAlignment = HorizontalAlignment.Right;
         var right = SoftUi.Stack(state, time);
-        var row = SoftUi.Columns([29, 119, -1, 132], marker, modelLines, taskLines, right); row.MinHeight = 49; row.Margin = new(0, manager ? 8 : 0, 0, 0); return row;
+        var row = SoftUi.Columns([29, 122, -1, 138], marker, modelLines, taskLines, right); row.MinHeight = 56; return row;
     }
 }

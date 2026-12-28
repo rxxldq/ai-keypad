@@ -2,24 +2,29 @@ import { strings, translate } from "./strings.js";
 
 export const apps = ["Claude", "Codex", "Nimbalyst"];
 export const approvalChoices = ["approve", "approveSession", "approveAlways", "reject"];
-export const planSteps = ["step.figures", "step.summary", "step.check", "step.review"];
+export const chatSteps = {
+  pricing: ["step.prices", "step.page", "step.preview"],
+  meeting: ["step.notes", "step.points", "step.todos"],
+  report: ["step.figures", "step.summary", "step.check", "step.review"]
+};
 export const stepTime = 14_000;
 export const refreshTime = 650;
 export const refreshLimit = 30_000;
 export const noticeTime = 4_000;
 
+// Minutes count from the start of the demo; anything before it is negative.
 export function initialState(now = 0) {
   return {
     language: "en",
     startedAt: now,
+    minute: 0,
     chats: [
-      { id: "pricing", app: "Codex", status: "waiting" },
-      { id: "meeting", app: "Codex", status: "done" },
-      { id: "report", app: "Claude", status: "running" },
-      { id: "event", app: "Nimbalyst", status: "idle" },
-      { id: "budget", app: "Claude", status: "running" }
+      { id: "pricing", app: "Codex", status: "waiting", done: 1, begun: -9, stopped: 0 },
+      { id: "meeting", app: "Codex", status: "done", done: 3, begun: -17, stopped: -5 },
+      { id: "report", app: "Claude", status: "running", done: 1, stepAt: now, begun: -18, marks: {} },
+      { id: "event", app: "Nimbalyst", status: "idle", begun: -150, stopped: -120 },
+      { id: "budget", app: "Claude", status: "running", begun: -3 }
     ],
-    planDone: 1,
     quotas: [[62, 38], [86, 54]],
     lastRefresh: null,
     refreshAt: null,
@@ -30,8 +35,9 @@ export function initialState(now = 0) {
     menu: false,
     composer: null,
     approvalChatOpen: false,
+    work: null,
     nextChat: 1,
-    tried: { approval: false, plan: false, chat: false }
+    tried: { approval: false, plan: false, work: false, chat: false }
   };
 }
 
@@ -39,15 +45,24 @@ function withNotice(state, now, key, ...args) {
   return { ...state, notice: { key, args, until: now + noticeTime } };
 }
 
+function advanceSteps(chat, now, minute) {
+  const total = chatSteps[chat.id]?.length ?? 0;
+  if (chat.status !== "running" || chat.done >= total) return chat;
+  const passed = Math.floor((now - chat.stepAt) / stepTime);
+  if (passed < 1 || !total) return chat;
+  const done = Math.min(total, chat.done + passed);
+  const marks = { ...chat.marks };
+  for (let step = chat.done + 1; step <= done; step++) marks[step] = minute;
+  const next = { ...chat, done, marks, stepAt: chat.stepAt + passed * stepTime };
+  return done === total ? { ...next, status: "done", stopped: minute } : next;
+}
+
 export function advance(state, now) {
   let next = state;
-  const planDone = Math.min(planSteps.length, 1 + Math.floor((now - state.startedAt) / stepTime));
-  if (planDone > state.planDone) {
-    next = { ...next, planDone };
-    if (planDone === planSteps.length) {
-      next.chats = next.chats.map(chat => chat.id === "report" ? { ...chat, status: "done" } : chat);
-    }
-  }
+  const minute = Math.floor((now - state.startedAt) / 60_000);
+  if (minute > state.minute) next = { ...next, minute };
+  const chats = next.chats.map(chat => advanceSteps(chat, now, minute));
+  if (chats.some((chat, index) => chat !== next.chats[index])) next = { ...next, chats };
   if (next.notice?.until <= now) next = { ...next, notice: null };
   if (next.refreshAt !== null && now >= next.refreshAt) {
     const quotas = next.quotas.map(([fiveHour, week], index) => [
@@ -70,7 +85,7 @@ export function refreshUsage(state, now) {
 
 export function openApprovalChat(state) {
   if (!state.chats.some(chat => chat.id === "pricing" && chat.status === "waiting")) return state;
-  return { ...state, approvalChatOpen: true, expanded: null, composer: null, menu: false };
+  return { ...state, approvalChatOpen: true, composer: null, menu: false };
 }
 
 export function closeApprovalChat(state) {
@@ -82,11 +97,13 @@ export function answerApproval(state, choice, now) {
       !state.chats.some(chat => chat.id === "pricing" && chat.status === "waiting")) {
     return state;
   }
-  const chats = state.chats.map(chat => chat.id === "pricing"
-    ? { ...chat, status: choice === "reject" ? "idle" : "running", response: choice }
-    : chat);
+  const chats = state.chats.map(chat => chat.id !== "pricing" ? chat : choice === "reject"
+    ? { ...chat, status: "idle", response: choice, stopped: state.minute }
+    : { ...chat, status: "running", response: choice, stepAt: now });
+  // Once answered, the same chat stays open and goes on with its steps.
   return withNotice({
-    ...state, chats, expanded: null, approvalChatOpen: false, tried: { ...state.tried, approval: true }
+    ...state, chats, expanded: state.collapsed ? null : "pricing", approvalChatOpen: false,
+    tried: { ...state.tried, approval: true }
   }, now, "result.clicked", "action." + choice);
 }
 
@@ -108,7 +125,7 @@ export function sendMessage(state, message, titleKey = null) {
   const title = message.trim().replace(/\s+/g, " ");
   if (!state.composer || !title) return state;
   const chat = {
-    id: "new-" + state.nextChat, app: state.composer, status: "running", title, titleKey
+    id: "new-" + state.nextChat, app: state.composer, status: "running", title, titleKey, begun: state.minute
   };
   return {
     ...state, chats: [chat, ...state.chats], nextChat: state.nextChat + 1, composer: null,
@@ -132,6 +149,64 @@ export function toggleDetails(state, id) {
   };
 }
 
+// The task window. Only chats with work to show are listed there.
+export function workChats(state) {
+  const rank = { waiting: 0, running: 0, done: 1, idle: 1 };
+  return state.chats.filter(chat => chat.status !== "idle" || chat.response)
+    .sort((a, b) => rank[a.status] - rank[b.status]);
+}
+
+const isLive = chat => chat.status === "waiting" || chat.status === "running";
+
+// Decides once per opening which tasks start open; after that only the user changes it.
+function settle(state, work) {
+  if (!work.detail || work.settled) return work;
+  const open = { ...work.open };
+  const chats = workChats(state);
+  for (const chat of chats) {
+    if (!(chat.id in open) && (work.selected === null ? isLive(chat) : chat.id === work.selected)) open[chat.id] = true;
+  }
+  if (!Object.keys(open).length && chats.length) open[chats[0].id] = true;
+  return { ...work, open, settled: true };
+}
+
+export function openWork(state, selected = null) {
+  const work = settle(state, { detail: selected !== null, selected, open: {}, settled: false });
+  return { ...state, work, menu: false, tried: { ...state.tried, work: true } };
+}
+
+export function switchWork(state, detail, selected = null) {
+  const work = { ...state.work, detail };
+  if (selected) Object.assign(work, { selected, open: { ...work.open, [selected]: true } });
+  return { ...state, work: settle(state, work) };
+}
+
+export function toggleTask(state, id) {
+  const { work } = state;
+  return { ...state, work: { ...work, open: { ...work.open, [id]: !work.open[id] } } };
+}
+
+export function closeWork(state) {
+  return { ...state, work: null };
+}
+
+// Who is doing what. Newest first, as in the app.
+export function peopleOf(chat) {
+  const managers = { Claude: ["Opus 5.5", "high"], Codex: ["GPT-6.1 Sol", "medium"], Nimbalyst: ["Opus 5.5", "high"] };
+  const [who, effort] = managers[chat.app];
+  const manager = { who, effort, role: "manager", status: chat.status, from: chat.begun, to: chat.stopped };
+  if (chat.id !== "report") return { manager, others: [] };
+  const others = [
+    { who: "Sonnet 5.5", effort: "medium", what: "step.summary", role: "implementation",
+      status: chat.done > 1 ? "done" : "running", from: -12, to: chat.marks[2] },
+    { who: "GPT-6.1 Sol", effort: "medium", what: "task.collect", role: "implementation",
+      status: "done", from: -18, to: -12 }
+  ];
+  if (chat.done > 1) others.unshift({ who: "GPT-6.1 Sol", effort: "high", what: "task.checkDraft", role: "review",
+    status: chat.done > 2 ? "done" : "running", from: chat.marks[2], to: chat.marks[3] });
+  return { manager: { ...manager, what: "task.plan" }, others };
+}
+
 export function resetDemo(state, now) {
   return { ...initialState(now), language: state.language };
 }
@@ -144,20 +219,21 @@ export function visibleChats(state) {
 export function suggestionTarget(state, kind) {
   if (state.minimized) return { reason: "page.hintMinimized" };
   if (kind === "chat") return { id: "new-chat" };
+  if (kind === "work") return { id: "roles" };
   const isApproval = kind === "approval";
   const chatId = isApproval ? "pricing" : "report";
   if (state.expanded === chatId) {
-    if (!isApproval) return { id: "details-report" };
-    return { id: state.approvalChatOpen ? "choice-approve" : "open-approval-chat" };
+    if (!isApproval || state.tried.approval) return { id: "chat-" + chatId };
+    return { id: state.approvalChatOpen ? "choice-approve" : "open-pricing" };
   }
   if (state.expanded) return { reason: "page.hintExpanded" };
   if (state.collapsed && (!isApproval || state.tried.approval)) return { reason: "page.hintCollapsed" };
   if (!visibleChats(state).some(chat => chat.id === chatId)) return { reason: "page.hintRecent" };
-  return { id: state.tried.approval && isApproval ? "chat-pricing" : "details-" + chatId };
+  return { id: "chat-" + chatId };
 }
 
 export function explanationAfterViewChange(previous, next, explanation) {
-  if (explanation?.key === "page.approvalChatReady" && !next.approvalChatOpen) return null;
+  if (explanation?.key.startsWith("page.approval") && !next.approvalChatOpen) return null;
   const viewChanged = previous.minimized !== next.minimized || previous.collapsed !== next.collapsed ||
     previous.expanded !== next.expanded;
   return viewChanged && explanation?.key.startsWith("page.hint") ? null : explanation;
@@ -172,6 +248,7 @@ const paths = {
   fold: "M6,15 L12,9 L18,15",
   open: "M6,9 L12,15 L18,9",
   hand: "M12,4 L12,13 M12,18.5 L12,19",
+  err: "M12,4 L2.8,20 L21.2,20 Z M12,10.5 L12,14.5 M12,17.2 L12,17.3",
   run: "M12,3.5 A8.5,8.5 0 1 0 20.5,12",
   idle: "M7,12 L17,12",
   more: "M9,6 L15,12 L9,18",
@@ -227,15 +304,34 @@ function mount() {
   let hint = null;
   let explanation = null;
   let announcementTimer;
+  let workOpener = "roles";
+  let drawnChat = null;
   const panel = byId("panel");
   const stage = panel.parentElement;
   const composer = byId("composer");
+  const workWindow = byId("work");
   const approvalChat = byId("approval-chat");
   const draft = byId("message");
   const taskbar = byId("taskbar");
   const t = (key, ...args) => translate(state.language, key, ...args);
   const titleOf = chat => chat.titleKey ? t(chat.titleKey) : chat.title ?? t("chat." + chat.id);
+  const plural = (key, count, ...rest) => t(key + (count === 1 ? ".one" : ".other"), count, ...rest);
+  const duration = minutes => minutes < 60 ? plural("time.minutes", minutes)
+    : t("time.hoursMinutes.other", Math.floor(minutes / 60), minutes % 60);
+  const stepsOf = chat => chatSteps[chat.id] ?? [];
+  const currentStep = chat => chat.done < stepsOf(chat).length ? t(stepsOf(chat)[chat.done]) : "";
   const noticeText = notice => t(notice.key, ...notice.args.map(key => t(key)));
+
+  function ago(minute) {
+    const minutes = state.minute - minute;
+    if (minutes < 1) return t("time.justNow");
+    return minutes < 60 ? plural("time.minutesAgo", minutes) : plural("time.hoursAgo", Math.floor(minutes / 60));
+  }
+
+  function clock(minute) {
+    const date = new Date(Date.now() - (state.minute - minute) * 60_000);
+    return [date.getHours(), date.getMinutes()].map(part => String(part).padStart(2, "0")).join(":");
+  }
 
   function announce(message) {
     const node = byId("announcer");
@@ -258,20 +354,29 @@ function mount() {
     const notices = [];
     if (state.refreshAt !== null && previous.lastRefresh !== state.lastRefresh) notices.push(t("quota.refreshing"));
     if (state.notice && state.notice !== previous.notice) notices.push(noticeText(state.notice));
-    if (state.planDone > previous.planDone) {
-      notices.push(state.planDone === planSteps.length ? t("page.reportDone")
-        : t("page.planStep", t("chat.report"), state.planDone, planSteps.length));
+    for (const chat of state.chats) {
+      const before = previous.chats.find(old => old.id === chat.id);
+      if (!before || !(chat.done > before.done)) continue;
+      notices.push(chat.status === "done" ? t("page.stepsDone", titleOf(chat))
+        : t("page.planStep", titleOf(chat), chat.done, stepsOf(chat).length));
     }
     if (message) notices.push(message);
     if (notices.length) announce(notices.join(" "));
   }
 
-  function explain(key, ...args) {
-    explanation = { key, args };
-    const text = t(key, ...args);
-    byId("explanation").textContent = text;
-    byId("explanation").hidden = false;
-    announce(text);
+  // The note appears next to the window that was clicked.
+  function explain(key, args = [], place = "explanation") {
+    explanation = { key, args, place };
+    drawExplanation();
+    announce(t(key, ...args));
+  }
+
+  function drawExplanation() {
+    for (const id of ["explanation", "work-explanation"]) {
+      const shown = explanation && (explanation.place ?? "explanation") === id;
+      byId(id).hidden = !shown;
+      byId(id).textContent = shown ? t(explanation.key, ...explanation.args) : "";
+    }
   }
 
   function showHint(kind) {
@@ -289,16 +394,49 @@ function mount() {
   function showApprovalChat() {
     const next = openApprovalChat(state);
     if (next === state) return;
-    hint = "approval";
-    explanation = { key: "page.approvalChatReady", args: [] };
-    update(next, { focusId: "details-pricing", reveal: true,
-      message: t("page.approvalChatReady") + " " + t("page.approvalRequest") });
+    if (!state.tried.approval) hint = "approval";
+    const ready = state.expanded === "pricing" ? "page.approvalReady" : "page.approvalChatReady";
+    explanation = { key: ready, args: [] };
+    update(next, { focusId: state.expanded === "pricing" ? "open-pricing" : "chat-pricing", reveal: true,
+      message: t(ready) + " " + t("page.approvalRequest") });
+  }
+
+  // Leaving for the AI app is the Open button's job; the row itself only opens and closes.
+  function openChat(chat, place) {
+    if (chat.id === "pricing" && chat.status === "waiting") return showApprovalChat();
+    const next = closeApprovalChat(state);
+    if (next !== state) update(next);
+    explain(chat.app === "Nimbalyst" ? "page.openNim" : "page.openChat", [chat.app], place);
+  }
+
+  function openButton(id, chat, place) {
+    const control = button(id, t("conv.open"), "open-chat keycap", () => openChat(chat, place));
+    const name = t("conv.openNamed", chat.app, titleOf(chat));
+    control.setAttribute("aria-label", name);
+    control.title = name;
+    return control;
+  }
+
+  function showWork(id = null) {
+    if (hint === "work") hint = null;
+    if (explanation?.place === "work-explanation") explanation = null;
+    workOpener = id ? "see-all" : "roles";
+    update(openWork(state, id));
+    byId("work-title").focus({ preventScroll: true });
+    workWindow.scrollIntoView({ block: "nearest" });
+  }
+
+  function hideWork() {
+    if (explanation?.place === "work-explanation") explanation = null;
+    const opener = state.minimized ? "taskbar" : byId(workOpener) ? workOpener : "roles";
+    update(closeWork(state), { focusId: opener, reveal: true });
   }
 
   function drawSuggestions() {
     const suggestions = [
       ["approval", "page.tryApproval"],
       ["plan", "page.tryPlan"],
+      ["work", "page.tryWork"],
       ["chat", "page.tryChat"]
     ];
     byId("suggestions").replaceChildren(...suggestions.map(([kind, label]) => {
@@ -362,35 +500,37 @@ function mount() {
     return quota;
   }
 
+  function drawFacts(...facts) {
+    const line = element("span", "facts");
+    line.append(...facts.filter(([, text]) => text).map(([className, text]) => element("span", className, text)));
+    return line;
+  }
+
   function drawRow(chat, focused = false) {
-    const glyphs = { idle: "idle", waiting: "hand", running: "run", done: "ok" };
+    const glyphs = { idle: "idle", running: "run", done: "ok" };
     const labels = { waiting: "answer.needsApproval", running: "conv.running", done: "conv.completed" };
     const title = titleOf(chat);
-    const baseStatus = labels[chat.status] ? t(labels[chat.status]) : "";
-    const status = chat.id === "report" && chat.status === "running"
-      ? baseStatus + " " + state.planDone + "/" + planSteps.length : baseStatus;
+    const running = chat.status === "running";
+    const steps = stepsOf(chat).length;
+    const status = (labels[chat.status] ? t(labels[chat.status]) : "") + (running && steps ? ` ${chat.done}/${steps}` : "");
+    // What it is doing now, or how long ago it stopped.
+    const detail = running ? focused ? "" : currentStep(chat) : ago(chat.stopped);
     const row = element("li", "row " + chat.status + (chat.status === "waiting" ? "" : " ordinary") + (focused ? " focused" : ""));
-    const openChat = chat.id === "pricing" && chat.status === "waiting" ? showApprovalChat : () => {
-      const next = closeApprovalChat(state);
-      if (next !== state) update(next, { focusId: "chat-" + chat.id });
-      if (chat.app === "Nimbalyst") explain("page.openNim");
-      else explain("page.openChat", chat.app);
-    };
-    const main = button("chat-" + chat.id, [title, chat.app, status].filter(Boolean).join(", "), "chat",
-      openChat, glyphs[chat.status], false);
-    main.append(element("span", "chat-title", title), element("span", "chat-app", chat.app), element("span", "state", status));
-    if (hint === "approval" && chat.id === "pricing" && chat.status !== "waiting") main.dataset.highlight = "";
-    row.append(main);
-    if (chat.status === "waiting" || (chat.id === "report" && !state.collapsed)) {
-      const key = chat.status === "waiting" ? "approval.respond" : "division.showRecords";
-      const arrow = button("details-" + chat.id, t(key, title), "row-arrow", () => update(toggleDetails(state, chat.id)),
-        focused ? "fold" : "open");
-      arrow.setAttribute("aria-expanded", String(focused));
-      if (focused) arrow.setAttribute("aria-controls", "chat-details");
-      if ((hint === "approval" && chat.id === "pricing" && !focused) ||
-          (hint === "plan" && chat.id === "report")) arrow.dataset.highlight = "";
-      row.append(arrow);
+    const main = button("chat-" + chat.id, [title, chat.app, status, detail].filter(Boolean).join(", "), "chat",
+      () => update(toggleDetails(state, chat.id)), null, false);
+    main.setAttribute("aria-expanded", String(focused));
+    if (focused) main.setAttribute("aria-controls", "chat-details");
+    const texts = element("span", "chat-text");
+    texts.append(element("span", "chat-title", title), drawFacts(["app", chat.app], ["state", status], ["detail", detail]));
+    main.append(chat.status === "waiting" ? element("span", "badge", "!") : icon(glyphs[chat.status]), texts,
+      icon(focused ? "fold" : "open"));
+    const open = openButton("open-" + chat.id, chat, "explanation");
+    if (hint === "approval" && chat.id === "pricing") {
+      if (!focused) main.dataset.highlight = "";
+      else if (chat.status === "waiting" && !state.approvalChatOpen) open.dataset.highlight = "";
     }
+    if (hint === "plan" && chat.id === "report" && !focused) main.dataset.highlight = "";
+    row.append(main, open);
     return row;
   }
 
@@ -406,7 +546,7 @@ function mount() {
         if (next === state) return;
         const chat = next.chats.find(chat => chat.id === "pricing");
         const status = t(chat.status === "running" ? "conv.running" : "page.idle");
-        const focusId = !next.collapsed && visibleChats(next).some(row => row.id === "pricing") ? "chat-pricing" : "collapse";
+        const focusId = next.collapsed ? "collapse" : "chat-pricing";
         update(next, { focusId, message: t("page.approvalChanged", titleOf(chat), status) });
       }, null, false);
       const number = element("span", "option-number", String(index + 1));
@@ -418,31 +558,174 @@ function mount() {
     });
     if (!state.approvalChatOpen) {
       const help = element("div", "approval-help");
-      const open = button("open-approval-chat", t("approval.openChat"), "approval-open", showApprovalChat);
-      if (hint === "approval") open.dataset.highlight = "";
-      help.append(element("span", "", t("approval.openFirst")), open);
+      help.append(element("span", "", t("approval.openFirst")),
+        button("open-approval-chat", t("approval.openChat"), "approval-open", showApprovalChat));
       body.append(help);
     }
     return body;
   }
 
-  function drawPlan(body) {
-    const steps = element("ol", "plan-steps");
-    steps.id = "chat-details";
-    planSteps.forEach((key, index) => {
-      const done = index < state.planDone;
-      const doing = index === state.planDone;
+  function drawSteps(chat) {
+    const list = element("ol", "plan-steps");
+    stepsOf(chat).forEach((key, index) => {
+      const done = index < chat.done;
+      const doing = index === chat.done && isLive(chat);
       const step = element("li", doing ? "doing" : "");
       const status = t(done ? "conv.completed" : doing ? "conv.running" : "page.stepPending");
       step.append(icon(done ? "ok" : doing ? "run" : "wait"), element("span", "", t(key)),
         element("span", "visually-hidden", status));
-      steps.append(step);
+      list.append(step);
     });
-    const footer = element("div", "plan-foot");
-    const active = planSteps[state.planDone];
-    footer.append(element("span", "", t("plan.progress", state.planDone, planSteps.length, active ? t(active) : "")),
-      button("see-all", t("division.seeAll"), "", () => explain("page.planHelp"), "more", true));
-    body.append(steps, footer);
+    return list;
+  }
+
+  function drawDetails(chat) {
+    const body = element("div", "chat-details");
+    body.id = "chat-details";
+    const { manager, others } = peopleOf(chat);
+    const steps = stepsOf(chat).length;
+    if (steps) body.append(drawSteps(chat));
+    else body.append(element("p", "no-steps", t("conv.noSteps")));
+    if (others.length) {
+      const people = element("ul", "people");
+      for (const person of [manager, ...others]) {
+        const row = element("li", person.role === "manager" ? "manager" : "");
+        const texts = element("span", "person-text");
+        texts.append(element("strong", "", person.who), element("span", "", t(person.what)));
+        row.append(element("span", "dot"), texts, icon(person.status === "done" ? "ok" : "run"),
+          element("span", "visually-hidden", t(person.status === "done" ? "state.done" : "state.active")));
+        people.append(row);
+      }
+      body.append(people);
+    }
+    if (steps) body.append(button("see-all", t("division.seeAll"), "see-all", () => showWork(chat.id), "more", true));
+    return body;
+  }
+
+  const groupStatus = chat => ({ waiting: "waiting", running: "active", done: "done", idle: "aborted" })[chat.status];
+  const groupGlyph = chat => ({ waiting: "hand", running: "run", done: "ok", idle: "err" })[chat.status];
+  const groupTime = chat => chat.status === "running" ? duration(state.minute - chat.begun)
+    : chat.status === "waiting" ? "" : t("time.took", duration(chat.stopped - chat.begun));
+
+  function groupState(chat) {
+    const step = currentStep(chat);
+    if (chat.status === "waiting") return t("work.needsApprovalWith", step);
+    if (chat.status !== "running") return t("state." + groupStatus(chat));
+    const ongoing = peopleOf(chat).others.filter(person => person.status === "running").length;
+    if (ongoing) return step ? t("work.ongoingNow", ongoing, step) : t("work.ongoing", ongoing);
+    return step ? t("work.nowDoing", step) : t("state.active");
+  }
+
+  function drawBar(chat) {
+    const bar = element("progress", "bar");
+    bar.max = stepsOf(chat).length;
+    bar.value = chat.done;
+    bar.setAttribute("aria-hidden", "true");
+    return bar;
+  }
+
+  function drawBrief(chat) {
+    const item = element("li", "brief " + chat.status + (state.work.selected === chat.id ? " selected" : ""));
+    const row = button("brief-" + chat.id, titleOf(chat), "", () => {
+      update(switchWork(state, true, chat.id), { focusId: "task-" + chat.id, reveal: true });
+    }, null, false);
+    row.removeAttribute("aria-label");
+    const head = element("span", "brief-head");
+    head.append(element("strong", "", titleOf(chat)), element("span", "app", chat.app),
+      chat.status === "waiting" ? element("span", "pill", t("state.waiting")) : element("span", "time", groupTime(chat)));
+    const foot = element("span", "brief-foot");
+    foot.append(element("span", "", groupState(chat)));
+    const body = element("span", "brief-body");
+    body.append(head, foot);
+    if (stepsOf(chat).length) {
+      foot.append(element("span", "", `${chat.done}/${stepsOf(chat).length}`));
+      body.append(drawBar(chat));
+    }
+    row.append(icon(groupGlyph(chat)), body);
+    item.append(row);
+    return item;
+  }
+
+  function drawPerson(person) {
+    const row = element("li", person.role === "manager" ? "manager" : "");
+    const role = t("role." + person.role);
+    const who = element("span", "who");
+    who.append(element("strong", "", person.who), element("small", "", t("effort." + person.effort)));
+    const what = element("span", "what");
+    what.append(element("span", "", person.what ? t(person.what) : role));
+    if (person.what) what.append(element("small", "", role));
+    const when = element("span", "when");
+    const status = { waiting: "waiting", running: "active", done: "done", idle: "aborted" }[person.status];
+    const ended = person.status === "done" || person.status === "idle";
+    when.append(element("small", status, t("state." + status)), element("small", "", ended
+      ? t("time.took", duration(person.to - person.from))
+      : t("time.startedDuration", clock(person.from), duration(state.minute - person.from))));
+    row.append(element("span", "dot"), who, what, when);
+    return row;
+  }
+
+  function drawTask(chat) {
+    const opened = Boolean(state.work.open[chat.id]);
+    const steps = stepsOf(chat).length;
+    const item = element("li", "task " + chat.status);
+    const status = opened ? t("state." + groupStatus(chat)) : groupState(chat);
+    const head = element("div", "task-head");
+    const row = button("task-" + chat.id, [titleOf(chat), chat.app, status].join(", "), "task-row",
+      () => update(toggleTask(state, chat.id)), null, false);
+    row.setAttribute("aria-expanded", String(opened));
+    if (opened) row.setAttribute("aria-controls", "task-body-" + chat.id);
+    const texts = element("span", "chat-text");
+    texts.append(element("strong", "chat-title", titleOf(chat)), drawFacts(["app", chat.app], ["state", status]));
+    const numbers = element("span", "numbers");
+    if (steps && !opened) numbers.append(element("span", "", `${chat.done}/${steps}`)); // Open, the plan itself says it.
+    if (groupTime(chat)) numbers.append(element("small", "", groupTime(chat)));
+    row.append(icon(groupGlyph(chat)), texts, numbers, icon(opened ? "fold" : "open"));
+    head.append(row, openButton("work-open-" + chat.id, chat, "work-explanation"));
+    item.append(head);
+    if (opened) {
+      const body = element("div", steps ? "task-body has-plan" : "task-body");
+      body.id = "task-body-" + chat.id;
+      const { manager, others } = peopleOf(chat);
+      const people = element("ul", "crew");
+      people.append(...[manager, ...others].map(drawPerson));
+      body.append(people);
+      if (steps) {
+        const plan = element("div", "task-plan");
+        const title = element("div", "plan-head");
+        title.append(element("strong", "", t("work.plan")), element("small", "", `${chat.done} / ${steps}`));
+        plan.append(title, drawBar(chat), drawSteps(chat));
+        body.append(plan);
+      }
+      item.append(body);
+    }
+    return item;
+  }
+
+  function drawWork() {
+    const { work } = state;
+    workWindow.hidden = !work;
+    if (!work) return byId("work-window").replaceChildren();
+    const chats = workChats(state);
+    const frame = byId("work-window");
+    frame.className = "panel work-window" + (work.detail ? " detailed" : "");
+    const bar = element("div", "work-bar");
+    const title = element("h2", "", t("work.title"));
+    title.id = "work-title";
+    title.tabIndex = -1;
+    const modes = element("div", "modes");
+    modes.setAttribute("role", "group");
+    modes.setAttribute("aria-label", t("work.title"));
+    for (const [id, key, detail] of [["work-brief", "work.brief", false], ["work-detailed", "work.detailed", true]]) {
+      const mode = button(id, t(key), "", () => update(switchWork(state, detail)));
+      mode.setAttribute("aria-pressed", String(work.detail === detail));
+      modes.append(mode);
+    }
+    bar.append(title, element("span", "work-count", t("work.count", chats.filter(isLive).length)), modes,
+      button("work-close", t("round.close"), "round keycap", hideWork, "close"));
+    const order = work.detail ? chat => chat.id === work.selected ? 0 : 1 : chat => chat.status === "waiting" ? 0 : 1;
+    const list = element("ul", "work-list");
+    list.append(...[...chats].sort((a, b) => order(a) - order(b)).map(work.detail ? drawTask : drawBrief));
+    frame.replaceChildren(bar, list);
   }
 
   function drawScreen() {
@@ -450,7 +733,7 @@ function mount() {
     if (!state.collapsed) screen.append(drawQuota());
     const expanded = state.chats.find(chat => chat.id === state.expanded);
     const waiting = state.chats.find(chat => chat.status === "waiting");
-    const body = element("div", expanded?.id === "report" ? "plan" : "");
+    const body = element("div", expanded ? "focus" + (expanded.status === "waiting" ? "" : " selected") : "");
     const rows = element("ul", "chat-list");
     if (state.collapsed && !waiting) {
       const count = state.chats.filter(chat => chat.status === "running").length;
@@ -464,7 +747,7 @@ function mount() {
       body.append(rows);
     }
     if (expanded?.status === "waiting") body.append(drawApproval());
-    if (expanded?.id === "report") drawPlan(body);
+    else if (expanded) body.append(drawDetails(expanded));
     screen.append(body);
     return screen;
   }
@@ -487,9 +770,11 @@ function mount() {
     for (const [id, label, glyph, help] of [
       ["launcher", "round.launcher", "find", "page.searchHelp"],
       ["projects", "round.projects", "dir", "page.projectsHelp"],
-      ["roles", "round.work", "tree", "page.rolesHelp"]
+      ["roles", "round.work", "tree"]
     ]) {
-      controls.append(button(id, t(label), "round keycap", () => explain(help), glyph));
+      const control = button(id, t(label), "round keycap", () => help ? explain(help) : showWork(), glyph);
+      if (hint === "work" && id === "roles") control.dataset.highlight = "";
+      controls.append(control);
     }
     const collapse = button("collapse", t(state.collapsed ? "round.expand" : "round.collapse"), "round keycap",
       () => update(toggleCollapsed(state), { message: t(state.collapsed ? "page.expanded" : "page.collapsed") }),
@@ -526,10 +811,13 @@ function mount() {
     composer.hidden = !state.composer;
     approvalChat.hidden = !state.approvalChatOpen;
     byId("approval-chat-title").textContent = "Codex · " + t("chat.pricing");
+    // A redraw keeps the place the user has scrolled to in an open chat.
+    const offset = drawnChat === state.expanded ? byId("chat-details")?.scrollTop ?? 0 : 0;
+    drawnChat = state.expanded;
     panel.replaceChildren(drawTitle(), drawScreen(), drawControls());
-    const details = byId("explanation");
-    details.hidden = !explanation;
-    details.textContent = explanation ? t(explanation.key, ...explanation.args) : "";
+    if (offset) byId("chat-details").scrollTop = offset;
+    drawWork();
+    drawExplanation();
     if (state.composer) {
       const heading = t(state.composer === "Nimbalyst" ? "action.newsession" : "button.newChat");
       byId("composer-title").textContent = state.composer + " · " + heading;
@@ -564,7 +852,7 @@ function mount() {
   byId("close-composer").addEventListener("click", () => update({ ...state, composer: null },
     { focusId: state.minimized ? "taskbar" : "new-chat" }));
   byId("close-approval-chat").addEventListener("click", () => {
-    const row = state.expanded === "pricing" ? "open-approval-chat" : state.expanded ? "details-report" : "chat-pricing";
+    const row = "chat-" + (state.expanded ?? "pricing");
     update(closeApprovalChat(state), { focusId: state.minimized ? "taskbar" : row });
   });
   composer.noValidate = true;
@@ -622,7 +910,10 @@ function mount() {
     } else if (event.key === "Escape" && state.expanded && panel.contains(event.target)) {
       event.preventDefault();
       const id = state.expanded;
-      update({ ...state, expanded: null }, { focusId: "details-" + id });
+      update({ ...state, expanded: null }, { focusId: "chat-" + id });
+    } else if (event.key === "Escape" && state.work && workWindow.contains(event.target)) {
+      event.preventDefault();
+      hideWork();
     }
   });
   setLanguage(state.language);

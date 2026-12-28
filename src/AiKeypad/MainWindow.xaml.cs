@@ -46,6 +46,7 @@ public partial class MainWindow : Window, IDisposable
     private LauncherWindow? _launcher;
     private GuideWindow? _guide;
     private readonly DesktopActions _desktop = new();
+    internal UpdateCheck Updates { get; } = new(UpdateCheck.Current, UpdateCheck.AskGitHubAsync);
     private readonly MicroStartupRegistration _startup = new();
     private readonly SettingsStore _settingsStore = SettingsStore.Default;
     private bool _settingsSaveNotice;
@@ -99,6 +100,7 @@ public partial class MainWindow : Window, IDisposable
         ContentHost.Children.Add(new SoftSurface(_view, "Shell", 32, PanelView.ShellPadding));
         _conversations.Changed += ConversationChanged; _conversations.Notice += SetStatusFromWorker; _projects.Changed += ProjectsChanged; _projects.Notice += SetStatusFromWorker;
         _quota.Changed += QuotaChanged;
+        Updates.Changed += UpdateChanged;
         AttachWork();
         SourceInitialized += (_, _) =>
         {
@@ -128,6 +130,7 @@ public partial class MainWindow : Window, IDisposable
         catch (System.ComponentModel.Win32Exception) { UpdateTarget(_foreground.Read()); SetStatus(Loc.Get("main.noForegroundHook")); }
         if (!_scanningApps) RequestAppScan();
         PresentationChanged();
+        Updates.SetAutomatic(Settings.AutoUpdateCheck, TimeSpan.FromSeconds(20));
     }
     private void ForegroundChanged(Target target)
     {
@@ -280,6 +283,17 @@ public partial class MainWindow : Window, IDisposable
     {
         await pending.ConfigureAwait(false);
         if (work is not null) await work.DisposeAsync().ConfigureAwait(false);
+    }
+    internal void SetAutoUpdateCheck(bool enabled)
+    {
+        SaveSettings(Settings with { AutoUpdateCheck = enabled });
+        Updates.SetAutomatic(enabled);
+    }
+    private void UpdateChanged()
+    {
+        if (_disposed) return;
+        _view.NewVersion = Updates.State.Newer?.ToString();
+        RenderPanel(); _guide?.View.SettingsChanged();
     }
     private void SetStatusFromWorker(string text) => Dispatch(() => SetStatus(text));
     internal void SaveSettings(PanelSettings settings)
@@ -757,7 +771,7 @@ public partial class MainWindow : Window, IDisposable
     }
     public void Dispose()
     {
-        if (_disposed) return; _disposed = true; Loc.Changed -= LanguageChanged; _appTimer.Stop(); _clockTimer.Stop(); SavePosition(); _lifetime.Cancel(); _projectPolling?.Cancel(); _statusLifetime?.Cancel();
+        if (_disposed) return; _disposed = true; Loc.Changed -= LanguageChanged; _appTimer.Stop(); _clockTimer.Stop(); Updates.Dispose(); SavePosition(); _lifetime.Cancel(); _projectPolling?.Cancel(); _statusLifetime?.Cancel();
         _view.CloseApproval(); _view.CloseNewChatMenu(); _runner.BecameIdle -= RunnerIdle; _tracker?.Dispose(); _source?.RemoveHook(WindowMessage); _monitor?.Close(); _launcher?.Close(); _guide?.CloseFromHost();
         // The quota child is stopped first (up to 2 s); then work and conversation services are closed so their caches are written.
         AppShutdown.Run(_quotaRefresh, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5),

@@ -45,6 +45,9 @@ internal sealed class FakeGuideHost : IGuideHost
     public Task CopyAsync(string text) { Calls.Add("copy"); Copies.Add(text); return Task.CompletedTask; }
     public Task OpenLinkAsync(string link) { Links.Add(link); return Task.CompletedTask; }
     public void Status(string text) => Statuses.Add(text);
+    public UpdateState Update { get; set; } = new(UpdateStage.None);
+    public void CheckForUpdate() => Calls.Add("update");
+    public void SetAutoUpdateCheck(bool enabled) { Current = Current with { AutoUpdateCheck = enabled }; Calls.Add("autoUpdate:" + enabled); }
 }
 
 internal static class GuideFixture
@@ -185,7 +188,7 @@ public sealed class Stage6dTests
     [Fact]
     public void OnlyTheFixedAddressesMayBeOpenedAndEmptyOnesDisappear()
     {
-        Assert.Equal(["https://github.com/rxxldq", PublicLinks.Website, PublicLinks.Contact, PublicLinks.Node, "https://nimbalyst.com/", "https://github.com/gantrol/codex-micro-monitor", "https://github.com/rxxldq/manager-worker-policy", "https://github.com/rxxldq/manager-worker-policy-nimbalyst"], PublicLinks.Whitelist("", ""));
+        Assert.Equal([PublicLinks.Download, "https://github.com/rxxldq", PublicLinks.Website, PublicLinks.Contact, PublicLinks.Node, "https://nimbalyst.com/", "https://github.com/gantrol/codex-micro-monitor", "https://github.com/rxxldq/manager-worker-policy", "https://github.com/rxxldq/manager-worker-policy-nimbalyst"], PublicLinks.Whitelist("", ""));
         Assert.Contains("https://example.org/issues", PublicLinks.Whitelist("", "https://example.org/issues"));
         Assert.True(OpenLinks.IsAllowed("https://github.com/rxxldq")); Assert.False(OpenLinks.IsAllowed("https://github.com/rxxldq" + ".example.net")); Assert.False(OpenLinks.IsAllowed("https://github.com/rxxldq/other"));
         Assert.False(OpenLinks.IsAllowed("")); Assert.False(OpenLinks.IsAllowed("https://github.com/gantrol"));
@@ -324,7 +327,7 @@ public sealed class Stage6dTests
             Assert.DoesNotContain(Loc.Get("guide.about.feedback"), GuideFixture.Texts(three));
             Assert.Contains(Loc.Get("guide.about.feedback"), GuideFixture.Texts(four));
             Assert.Contains(Loc.Get("guide.about.copyright"), GuideFixture.Texts(four));
-            Assert.Equal("1.1.0", GuideView.VersionText()); Assert.Contains("1.0.0", GuideFixture.Texts(three)); Assert.Contains("GPL-3.0", GuideFixture.Texts(three));
+            Assert.Equal("1.2.0", GuideView.VersionText()); Assert.Contains("1.0.0", GuideFixture.Texts(three)); Assert.Contains("GPL-3.0", GuideFixture.Texts(three));
         });
     }
     [Fact]
@@ -552,7 +555,7 @@ public sealed class ReleaseCheckTests
         var bad = new Dictionary<string, string>
         {
             ["drive"] = "see " + "C" + ":\\Work\\notes.txt", ["mail"] = "write to someone" + "@" + "example.org", ["secret"] = "key = " + "sk-" + new string('a', 24),
-            ["account"] = "https://github.com/" + "someone-else/repo", ["user"] = "owner " + Environment.UserName
+            ["account"] = "https://github.com/" + "someone-else/repo", ["api"] = "https://api.github.com/" + "repos/someone-else/repo", ["user"] = "owner " + Environment.UserName
         };
         // The internal document names are in a local file that a clone of the public repository does not have (Release1CheckScriptTests covers that case).
         if (File.Exists(Path.Combine(Repo(), "scripts", "release-check.local.json"))) bad["internal"] = "from " + "task" + "-card-6d";

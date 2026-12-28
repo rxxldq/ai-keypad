@@ -22,6 +22,8 @@ public sealed record PanelSettings(bool ConversationsCollapsed = false, string Q
     internal DivisionStartMode DivisionStart { get; init; } = DivisionStartMode.Ask;
     // The taskbar button stays while the panel is shown; off keeps the old behaviour (only while minimized).
     public bool TaskbarIcon { get; init; } = true;
+    // Off until the user turns it on: without it the program makes no network request on its own.
+    public bool AutoUpdateCheck { get; init; }
 }
 
 internal enum DivisionStartMode { Ask, Auto, Manual }
@@ -73,7 +75,7 @@ public sealed class SettingsStore(string path)
                 Language = Loc.StoredName(Loc.ParseStored(Setting(doc, "language", "system"))),
                 GuideSeen = Setting(doc, "guideSeen", true), DivisionSeen = Setting(doc, "divisionSeen", false),
                 SkillHintDismissed = Setting(doc, "skillHintDismissed", false),
-                DivisionStart = DivisionStarts.Parse(Setting(doc, "divisionStart", "ask")), TaskbarIcon = Setting(doc, "taskbarIcon", true),
+                DivisionStart = DivisionStarts.Parse(Setting(doc, "divisionStart", "ask")), TaskbarIcon = Setting(doc, "taskbarIcon", true), AutoUpdateCheck = Setting(doc, "autoUpdateCheck", false),
                 AppVisibility = doc["appVisibility"] is JsonObject visibility
                     ? visibility.Where(p => p.Value is JsonValue v && v.TryGetValue<bool>(out _))
                         .ToImmutableDictionary(p => p.Key, p => p.Value!.GetValue<bool>())
@@ -144,6 +146,7 @@ public sealed class SettingsStore(string path)
         ["skillHintDismissed"] = settings.SkillHintDismissed,
         ["divisionStart"] = DivisionStarts.Name(settings.DivisionStart),
         ["taskbarIcon"] = settings.TaskbarIcon,
+        ["autoUpdateCheck"] = settings.AutoUpdateCheck,
         ["features"] = new JsonObject { ["division"] = settings.Division },
         ["appVisibility"] = JsonSerializer.SerializeToNode(settings.AppVisibility),
         ["manualAppPaths"] = JsonSerializer.SerializeToNode(settings.ManualAppPaths)

@@ -79,7 +79,7 @@ function Test-Text([string] $label, [string] $text, [bool] $isTest) {
         foreach ($rule in $rules) {
             if (Test-Rule $checked $rule ($bundled -or $bundleEntry)) { $violations.Add("${label}:${number}: $($rule.Name)") }
         }
-        foreach ($m in [regex]::Matches($checked, '(?i)github\.com[/:]([\w.-]+)')) {
+        foreach ($m in [regex]::Matches($checked, '(?i)github\.com[/:](?:repos/)?([\w.-]+)')) {
             $bundledReference = $bundled -and
                 $checked.Substring($m.Index) -match '^github\.com/(?:cursor/plugins|nimbalyst/nimbalyst|KKKKhazix/khazix-skills)(?![\w.-])'
             if (-not $bundledReference -and $allowedAccounts -notcontains $m.Groups[1].Value.ToLowerInvariant()) { $violations.Add("${label}:${number}: GitHub account $($m.Groups[1].Value)") }

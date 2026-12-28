@@ -43,6 +43,9 @@ internal sealed class PanelView : StackPanel
     internal Func<Conversation, Target, CancellationToken, Task<bool>>? VerifyApproval { get; set; }
     internal Action<KeyAction, Conversation, Target>? RunApproval { get; set; }
     internal Action? Settings { get; set; }
+    // Set when the release page has a newer version: a small dot on the gear, nothing else.
+    internal string? NewVersion { get; set; }
+    private string? _namedVersion;
     internal Func<nint>? ForegroundHandle { get; set; }
     internal Action<Action>? RunPresentation { get; set; }
     internal int? PendingCount { get; set; }
@@ -85,7 +88,7 @@ internal sealed class PanelView : StackPanel
     // With the feature on but every task still handled by one executor, the panel shows plan progress instead of roles.
     internal bool ProgressMode => !WorkModeRules.HasDivision(Groups);
     private sealed record RenderState(bool Collapsed, bool Projects, bool DivisionEnabled, bool ProgressMode, string? Expanded, string? ExpandedProject,
-        Target Target, bool Busy, string Notice, double MaximumHeight, int Language, string? Approval, int? PendingCount);
+        Target Target, bool Busy, string Notice, double MaximumHeight, int Language, string? Approval, int? PendingCount, string? NewVersion);
     private RenderState? _lastRender;
     private ImmutableArray<Conversation> _lastConversations = [], _lastRecent = [];
     private ImmutableArray<ProjectEntry> _lastProjects = [];
@@ -140,7 +143,7 @@ internal sealed class PanelView : StackPanel
         if (State.Expanded is { } lost && expandedConversation is null) { State.Toggle(lost); presentationChanged = true; }
         var focusedKey = _expandedApproval ?? State.Expanded;
         var state = new RenderState(State.Collapsed, State.Projects, DivisionEnabled, ProgressMode, State.Expanded, State.ExpandedProject,
-            Target, Busy, Notice, ScreenMaximumHeight, Loc.Version, _expandedApproval, State.Collapsed ? PendingCount : null);
+            Target, Busy, Notice, ScreenMaximumHeight, Loc.Version, _expandedApproval, State.Collapsed ? PendingCount : null, NewVersion);
         var now = DateTimeOffset.Now;
         var projectTimes = State.Projects && !State.Collapsed
             ? Projects.Select(p => PanelPresentation.Relative(p.LastUsed, now)).ToArray() : [];
@@ -325,11 +328,19 @@ internal sealed class PanelView : StackPanel
             _titleBar.Height = TitleHeight;
             _titleBar.Margin = new(CaptionInset, 0, 0, TitleGap);
         }
-        if (_titleLanguage != Loc.Version)
+        if (_titleLanguage != Loc.Version || _namedVersion != NewVersion)
         {
-            _titleLanguage = Loc.Version;
+            _titleLanguage = Loc.Version; _namedVersion = NewVersion;
             NameTitleButton(_refreshButton!, Loc.Get("quota.refresh"));
-            NameTitleButton(_gearButton!, Loc.Get("settings.title"));
+            NameTitleButton(_gearButton!, NewVersion is null ? Loc.Get("settings.title") : Loc.Format("update.gear", NewVersion));
+            var gear = SoftUi.Icon("gear", 15, "Button");
+            if (NewVersion is null) _gearButton!.Content = gear;
+            else
+            {
+                var dot = new System.Windows.Shapes.Ellipse { Width = 6, Height = 6, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, -1, -2, 0) };
+                dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent");
+                _gearButton!.Content = new Grid { Children = { gear, dot } };
+            }
             NameTitleButton(_minimizeButton!, Loc.Get("titlebar.minimize"));
             NameTitleButton(_closeButton!, Loc.Get("titlebar.close"));
         }

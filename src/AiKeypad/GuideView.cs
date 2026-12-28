@@ -34,6 +34,9 @@ internal interface IGuideHost
     Task CopyAsync(string text);
     Task OpenLinkAsync(string link);
     void Status(string text);
+    UpdateState Update { get; }
+    void CheckForUpdate();
+    void SetAutoUpdateCheck(bool enabled);
 }
 
 // One window shell (392 wide, two keys at the foot, secondary on the left and primary on the right) for the tutorial, the
@@ -557,6 +560,11 @@ internal sealed class GuideView : StackPanel
             _host.SetStartup(!startup); Render(preserveInteraction: true);
         }));
         if (_host.StartupNotice is { } notice) body.Children.Add(Wrapped(notice, 12, "Secondary"));
+        body.Children.Add(SettingSwitch("update.auto", settings.AutoUpdateCheck, () =>
+        {
+            _host.SetAutoUpdateCheck(!settings.AutoUpdateCheck); Render(preserveInteraction: true);
+        }));
+        body.Children.Add(UpdateRow());
         var links = SoftUi.Columns([-1, -1.2, -1.55, -1], Quiet(Loc.Get("settings.roles"), () => OpenDivision(GuidePage.Settings)),
             Quiet(Loc.Get("guide.btn.tutorial"), () => Show(GuidePage.Apps)),
             Quiet(Loc.Get("guide.btn.aiSetup"), () => ShowPrompt(GuidePrompt.Kind.Setup)),
@@ -566,6 +574,25 @@ internal sealed class GuideView : StackPanel
         body.Children.Add(links);
         _primary = Finish;
         return (Loc.Get("settings.title"), "", body, Footer(null, null, Loc.Get("settings.done"), Finish));
+    }
+
+    // The version on the left says what is known; the one action beside it is either to look or to get the new version.
+    private Grid UpdateRow()
+    {
+        var update = _host.Update; var found = update.Stage == UpdateStage.Available;
+        var text = SoftUi.Text(update.Stage switch
+        {
+            UpdateStage.Checking => Loc.Get("update.checking"),
+            UpdateStage.Latest => Loc.Format("update.latest", _version),
+            UpdateStage.Available => Loc.Format("update.available", update.Newer!),
+            UpdateStage.Failed => Loc.Get("update.failed"),
+            _ => Loc.Format("update.current", _version)
+        }, 14, "Text", found);
+        AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
+        var action = Quiet(Loc.Get(found ? "update.get" : "update.check"), found ? () => OpenLink(PublicLinks.Download) : _host.CheckForUpdate);
+        action.IsEnabled = update.Stage != UpdateStage.Checking; action.Opacity = action.IsEnabled ? 1 : .5;
+        var row = AutoLast(SoftUi.Columns([-1, 0], text, action)); row.Height = 37;
+        return row;
     }
 
     private static Grid SettingSwitch(string key, bool on, Action toggle)
@@ -769,4 +796,7 @@ internal sealed class MainGuideHost(MainWindow panel) : IGuideHost
     public Task CopyAsync(string text) => panel.CopyText(text);
     public Task OpenLinkAsync(string link) => panel.OpenLink(link);
     public void Status(string text) => panel.SetStatus(text);
+    public UpdateState Update => panel.Updates.State;
+    public void CheckForUpdate() => Safe.Fire(() => panel.Updates.CheckAsync());
+    public void SetAutoUpdateCheck(bool enabled) => panel.SetAutoUpdateCheck(enabled);
 }

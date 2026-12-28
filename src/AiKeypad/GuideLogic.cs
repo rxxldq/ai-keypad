@@ -10,6 +10,7 @@ internal static class PublicLinks
 {
     internal static readonly string DocsUrl = "https://github.com/rxxldq/ai-keypad#readme";
     internal static readonly string IssuesUrl = "https://github.com/rxxldq/ai-keypad/issues";
+    internal const string Download = "https://github.com/rxxldq/ai-keypad/releases/latest";
     internal const string Developer = "https://github.com/rxxldq";
     internal const string Website = "https://rxxldq.club/";
     internal static readonly string Contact = "mailto:" + Loc.Table(false)["guide.about.email"];
@@ -23,7 +24,7 @@ internal static class PublicLinks
     internal static string RepoFor(TargetApp host) => host == TargetApp.Nimbalyst ? PolicyNimbalystRepo : PolicyRepo;
     // The fixed whitelist: an address is opened only if it equals one of these exactly.
     internal static IReadOnlyList<string> Whitelist(string docs, string issues) =>
-        new[] { Developer, Website, Contact, Node, Nimbalyst, Original, Policy, "https://github.com/rxxldq/" + PolicyNimbalystRepo, docs, issues }.Where(link => link.Length > 0).ToArray();
+        new[] { Download, Developer, Website, Contact, Node, Nimbalyst, Original, Policy, "https://github.com/rxxldq/" + PolicyNimbalystRepo, docs, issues }.Where(link => link.Length > 0).ToArray();
     internal static bool IsAllowed(string link) => Whitelist(DocsUrl, IssuesUrl).Contains(link, StringComparer.Ordinal);
 }
 

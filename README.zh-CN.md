@@ -18,7 +18,7 @@ AI 小键盘是 Windows 上的一个小悬浮面板。它显示 Claude、Codex �
 
 ## 怎么下载、怎么打开
 
-1. 在本项目的[最新发布页](https://github.com/rxxldq/ai-keypad/releases/latest)下载 `AiKeypad-1.1.0-win-x64.zip`。
+1. 在本项目的[最新发布页](https://github.com/rxxldq/ai-keypad/releases/latest)下载 `AiKeypad-1.2.0-win-x64.zip`。
 2. 右键压缩包，选“全部解压缩”，解压到一个你会长期保留的文件夹（比如“文档”里的一个文件夹）。不要在压缩包里直接运行。
 3. 打开解压后的文件夹，双击 `AiKeypad.exe`。
 
@@ -79,7 +79,7 @@ AI 小键盘在 `%LOCALAPPDATA%\AiKeypad` 写入以下文件。
 - 开启 Claude 额度后，`claude-statusline-quota.json` 保存额度数字和时间，活动恢复记录保存原命令和小键盘的调用命令。开启、修复或关闭额度还会更新 `~/.claude/settings.json`，并在同目录保留最近三份 `settings.json.aikeypad-*.bak` 备份。[Claude 和 Codex 额度设置](docs/quota-setup.md)
 - 主动运行诊断时，`--probe` 将按钮的总数与状态计数写入 `probe.txt`，`--dump-work` 将任务和分工数据（含标题和项目路径）写入你指定的输出文件。
 
-AI 小键盘默认不发网络请求，从不读取密码、令牌或登录文件。如果你填写了额度刷新脚本，由该脚本决定读什么和是否联网。Claude 或 Codex 任一可见时，配置的脚本即可执行。点击固定链接会打开浏览器，点邮箱地址会打开邮件程序。发送提示词前，小键盘会先显示全文，由你在 AI 应用里确认。
+AI 小键盘默认不发网络请求，从不读取密码、令牌或登录文件。只有点“检查更新”，或在设置里打开“自动检查更新”后，它才会向 GitHub 查询最新版本号（自动检查在启动后查一次，之后每 24 小时一次）。请求里只有程序名，GitHub 能看到你的 IP 地址。它不会自己下载或安装，发现新版时齿轮上会多一个小圆点。如果你填写了额度刷新脚本，由该脚本决定读什么和是否联网。Claude 或 Codex 任一可见时，配置的脚本即可执行。点击固定链接会打开浏览器，点邮箱地址会打开邮件程序。发送提示词前，小键盘会先显示全文，由你在 AI 应用里确认。
 
 ## 面板和额度
 

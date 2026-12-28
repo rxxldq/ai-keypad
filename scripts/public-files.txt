@@ -95,6 +95,7 @@ src/AiKeypad/StatusText.cs
 src/AiKeypad/strings-en.json
 src/AiKeypad/strings-zh.json
 src/AiKeypad/Theme.cs
+src/AiKeypad/UpdateCheck.cs
 src/AiKeypad/ThinScroll.xaml
 src/AiKeypad/TraceFolds.cs
 src/AiKeypad/TranscriptLines.cs
@@ -168,6 +169,7 @@ tests/AiKeypad.Tests/Ui5LayoutTests.cs
 tests/AiKeypad.Tests/WorkMonitorTests.cs
 Version.props
 tests/AiKeypad.Tests/UiFeedbackTests.cs
+tests/AiKeypad.Tests/UpdateCheckTests.cs
 NOTICE
 src/AiKeypad/RolesInstaller.cs
 src/AiKeypad/RolesCompany.cs

@@ -18,7 +18,7 @@ Optionally it also shows which AI is doing which part of a big task (a "roles" v
 
 ## Download and open
 
-1. Download `AiKeypad-1.1.0-win-x64.zip` from the [latest release](https://github.com/rxxldq/ai-keypad/releases/latest) of this project.
+1. Download `AiKeypad-1.2.0-win-x64.zip` from the [latest release](https://github.com/rxxldq/ai-keypad/releases/latest) of this project.
 2. Right-click the zip, choose Extract All, and pick a folder you will keep, for example a folder in your Documents. Do not run it from inside the zip.
 3. Open the extracted folder and double-click `AiKeypad.exe`.
 
@@ -79,7 +79,7 @@ AI Keypad writes these files under `%LOCALAPPDATA%\AiKeypad`:
 - `claude-statusline-quota.json` and the active status line recovery records when you enable Claude usage. The quota file contains only usage numbers and timestamps. The recovery records contain the original command and keypad invocation. Enabling, repairing or turning off usage also edits `~/.claude/settings.json` and keeps up to three `settings.json.aikeypad-*.bak` backups beside it. [Claude and Codex usage setup](docs/quota-setup.en.md)
 - If you explicitly run diagnostics, `--probe` produces `probe.txt` with button counts by state, and `--dump-work` writes task and roles data, including titles and project paths, to the output file you name.
 
-By default, AI Keypad makes no network requests and never reads passwords, tokens or sign-in files. If you configure a usage refresh script, that script controls what it reads and whether it uses the network. A configured script can run when Claude or Codex is visible. AI Keypad opens fixed links in your browser, or the email address in your mail app, when you click, and shows prompts for you to review before sending them in your AI app.
+By default, AI Keypad makes no network requests and never reads passwords, tokens or sign-in files. It asks GitHub for the latest version number only when you click Check for updates, or after you turn on Check for updates automatically in Settings (once after it starts, then every 24 hours). The request carries only the program name; GitHub can see your IP address. It never downloads or installs anything by itself. When there is a new version, a small dot appears on the gear. If you configure a usage refresh script, that script controls what it reads and whether it uses the network. A configured script can run when Claude or Codex is visible. AI Keypad opens fixed links in your browser, or the email address in your mail app, when you click, and shows prompts for you to review before sending them in your AI app.
 
 ## Panel and usage
 

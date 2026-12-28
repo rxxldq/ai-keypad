@@ -115,6 +115,51 @@ public sealed class Fix3ContinueTests
         }
     }
 
+    // A message sent while the AI works is stored as a queued command, never as a user record.
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public void AMessageSentDuringTheTurnKeepsThePlan(bool queued)
+    {
+        using var f = new ServiceFiles();
+        var cli = Guid.NewGuid().ToString("D"); var missing = f.FilePath("missing");
+        var metadata = Directory.CreateDirectory(f.FilePath("metadata")).FullName;
+        var transcript = Path.Combine(Directory.CreateDirectory(f.FilePath("projects/P")).FullName, cli + ".jsonl");
+        var sent = DateTimeOffset.UtcNow.AddSeconds(-20);
+        File.WriteAllLines(transcript, new object[] {
+            new { type = "user", uuid = "t1", timestamp = At(-60), message = new { role = "user", content = "任务" } },
+            new { type = "assistant", uuid = "a1", timestamp = At(-50), message = new { model = "claude-opus-5-5", content = new object[] { new { type = "tool_use", id = "p1", name = "mcp__ccd_turn__update_plan", input = new { items = new[] { new { content = "步骤1", status = "in_progress" } } } } } } },
+            new { type = "attachment", uuid = "q1", timestamp = sent, attachment = new { type = queued ? "queued_command" : "other" } } }.Select(Json));
+        File.WriteAllText(Path.Combine(metadata, "local_m.json"), Json(new { sessionId = "m", cliSessionId = cli, lastActivityAt = DateTimeOffset.UtcNow, turnOpenAt = DateTimeOffset.UtcNow.AddSeconds(-60), latestUserFrameAt = sent }));
+        var paths = new WorkMonitorPaths(missing, metadata, missing, f.FilePath("projects"), missing, missing) { TraceCache = f.FilePath("trace.json") };
+        for (var round = 0; round < 2; round++) // the second reader starts from the saved checkpoint
+        {
+            var collector = new WorkMonitorCollector(paths); collector.InitializeCaches();
+            Assert.Equal(queued ? 1 : 0, Assert.Single(collector.Read(details: false).Tasks).Plan.Count);
+            collector.Flush();
+        }
+    }
+
+    // The panel asks for details as soon as a chat is expanded; a chat that ended hours ago must keep its steps then.
+    [Fact]
+    public async Task ThePanelKeepsTheStepsOfAnOlderChatWhenDetailsAreOn()
+    {
+        using var f = new ServiceFiles();
+        var cli = Guid.NewGuid().ToString("D"); var missing = f.FilePath("missing");
+        var metadata = Directory.CreateDirectory(f.FilePath("metadata")).FullName;
+        var transcript = Path.Combine(Directory.CreateDirectory(f.FilePath("projects/P")).FullName, cli + ".jsonl");
+        File.WriteAllLines(transcript, new object[] {
+            new { type = "user", uuid = "t1", timestamp = At(-7200), message = new { role = "user", content = "任务" } },
+            new { type = "assistant", uuid = "a1", timestamp = At(-7100), message = new { model = "claude-opus-5-5", content = new object[] { new { type = "tool_use", id = "p1", name = "mcp__ccd_turn__update_plan", input = new { items = new[] { new { content = "步骤1", status = "completed" } } } } } } } }.Select(Json));
+        File.WriteAllText(Path.Combine(metadata, "local_m.json"), Json(new { sessionId = "m", cliSessionId = cli, lastActivityAt = At(-7000), lastTurnEdgeAt = At(-7000) }));
+        await using var shared = new SharedWork(new(new(missing, metadata, missing, f.FilePath("projects"), missing, missing), TimeSpan.FromHours(1)));
+        foreach (var details in new[] { false, true, false })
+        {
+            await shared.Service.RefreshAsync(details: details);
+            Assert.Equal(1, Assert.Single(shared.ForPanel([]), g => g.Key == "Claude:m").PlanTotal);
+            if (details) Assert.Empty(shared.Groups); // the work window still leaves it out
+        }
+    }
+
     [Fact]
     public void ANewerTurnKnownOnlyToTheMetadataStillStartsFromAnEmptyPlan()
     {

@@ -27,7 +27,8 @@ internal sealed class PanelPresentation
     internal string? ExpandedProject { get; private set; }
     internal bool Projects { get; private set; }
     internal bool Collapsed { get; set; }
-    internal void Toggle(string key) { Expanded = Expanded == key ? null : key; ExpandedProject = null; }
+    // In the project list the open project stays open behind the chat, so closing the chat leads back to it.
+    internal void Toggle(string key) { Expanded = Expanded == key ? null : key; if (!Projects) ExpandedProject = null; }
     internal void ToggleProject(string key) { ExpandedProject = ExpandedProject == key ? null : key; Expanded = null; }
     internal static IEnumerable<T> Visible<T>(IEnumerable<T> items, Func<T, string> key, string? selected, int maximum)
     {
@@ -59,6 +60,8 @@ internal sealed class SharedWork : IAsyncDisposable
     internal WorkMonitorService Service { get; }
     internal WorkMonitorSnapshot Snapshot { get; private set; } = new([], [], [], DateTimeOffset.MinValue);
     internal ImmutableArray<WorkGroup> Groups { get; private set; } = [];
+    // Division leaves out chats that ended a while ago; the panel still lists them, so it keeps their steps.
+    private ImmutableArray<WorkGroup> _older = [];
     internal event Action? Changed;
     private bool _panel, _panelExpanded, _monitor;
     private long _minute;
@@ -67,12 +70,15 @@ internal sealed class SharedWork : IAsyncDisposable
     {
         Snapshot = snapshot;
         var groups = snapshot.Details ? WorkDivision.Build(snapshot, snapshot.Time) : WorkDivision.Progress(snapshot);
+        var older = snapshot.Details ? WorkDivision.Progress(snapshot).Where(p => !groups.Any(g => g.Key == p.Key)).ToImmutableArray() : [];
         var minute = snapshot.Details ? snapshot.Time.ToUnixTimeSeconds() / 60 : 0;
-        var same = Groups.Length == groups.Length && Groups.Zip(groups).All(pair =>
+        if (Same(Groups, groups) && Same(_older, older) && _minute == minute) return;
+        _minute = minute; Groups = groups; _older = older; Changed?.Invoke();
+    }
+    private static bool Same(ImmutableArray<WorkGroup> left, ImmutableArray<WorkGroup> right) =>
+        left.Length == right.Length && left.Zip(right).All(pair =>
             pair.First with { Assignments = [], PlanSteps = [] } == pair.Second with { Assignments = [], PlanSteps = [] } &&
             pair.First.Assignments.SequenceEqual(pair.Second.Assignments) && pair.First.PlanSteps.SequenceEqual(pair.Second.PlanSteps));
-        if (same && _minute == minute) return; _minute = minute; Groups = groups; Changed?.Invoke();
-    }
     internal void SetPanel(bool visible, bool expanded = false) { _panel = visible; _panelExpanded = expanded; UpdateMode(); }
     internal void SetMonitor(bool visible) { _monitor = visible; UpdateMode(); }
     private void UpdateMode()
@@ -80,6 +86,7 @@ internal sealed class SharedWork : IAsyncDisposable
         Service.SetDetails(_monitor || _panel && _panelExpanded);
         Service.SetVisible(_panel || _monitor);
     }
+    internal ImmutableArray<WorkGroup> ForPanel(IEnumerable<Conversation> conversations) => WorkDivision.Rename(Groups.AddRange(_older), conversations);
     internal ImmutableArray<WorkGroup> Named(IEnumerable<Conversation> conversations) => WorkDivision.Rename(Groups, conversations);
     public async ValueTask DisposeAsync() { Service.Changed -= Updated; await Service.DisposeAsync(); }
 }

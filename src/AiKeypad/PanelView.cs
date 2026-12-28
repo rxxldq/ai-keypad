@@ -12,12 +12,16 @@ namespace AiKeypad;
 
 internal sealed class PanelView : StackPanel
 {
-    private const double ConversationRowInset = 10, ConversationIconWidth = 18, ConversationTitleInset = 8;
+    private const double ConversationRowInset = 10, ConversationIconWidth = 20, ConversationTitleInset = 10;
     private const double TitleHeight = 24, TitleGap = 2, CaptionInset = 7;
     private const double ActionHeight = 44, ActionTop = 10, ActionBottom = 2;
-    private const double ConversationRowHeight = 40, StepLineHeight = 14, RecordsTop = 3;
+    private const double ConversationRowHeight = 56, StepLineHeight = 19, StepRowHeight = 30, RecordsTop = 6;
+    private const double ConversationTitleLine = 20, PersonRowHeight = 44;
     private static readonly Thickness FocusedListMargin = new(7, 6, 7, 6);
     internal static Thickness ShellPadding { get; } = new(11, 8, 11, 11);
+    private const double PanelWidth = 384;
+    // The window takes its width from here, so a wider panel can never be cut off by an older window size.
+    internal static double ShellWidth => PanelWidth + ShellPadding.Left + ShellPadding.Right;
     internal static double ScreenHeight(double workHeight) =>
         Math.Max(0, workHeight - ShellPadding.Top - ShellPadding.Bottom - TitleHeight - TitleGap - ActionHeight - ActionTop - ActionBottom);
     internal PanelPresentation State { get; } = new();
@@ -73,7 +77,7 @@ internal sealed class PanelView : StackPanel
     internal Action? PresentationChanged { get; set; }
     internal Action? Resized { get; set; }
     private readonly Dictionary<string, Border> _rows = [];
-    private sealed record RowState(string Title, ConversationStatus Status, bool Expanded, string StatusText, string AppName, bool HasRecords, bool HasApproval, bool Collapsed, int Language, AskKind? Kind, int Count);
+    private sealed record RowState(string Title, ConversationStatus Status, bool Expanded, string StatusText, string AppName, string Detail, bool HasApproval, bool Collapsed, int Language, AskKind? Kind, int Count);
     private readonly Dictionary<string, RowState> _rowStates = [];
     private sealed record ProjectRow(Button Button, string Name, string Time, bool Expanded, string AppName);
     private readonly Dictionary<string, ProjectRow> _projectRows = [];
@@ -85,7 +89,8 @@ internal sealed class PanelView : StackPanel
     private RenderState? _lastRender;
     private ImmutableArray<Conversation> _lastConversations = [], _lastRecent = [];
     private ImmutableArray<ProjectEntry> _lastProjects = [];
-    private string[] _lastProjectTimes = [];
+    private string[] _lastProjectTimes = [], _lastConversationTimes = [];
+    private Conversation? _expandedConversation;
     private ImmutableArray<WorkGroup> _lastGroups = [];
     internal ReadMetrics? Metrics { get; set; }
     private SoftSurface? _surface;
@@ -102,7 +107,7 @@ internal sealed class PanelView : StackPanel
     private IReadOnlyList<AppDefinition>? _lastApps, _quotaApps;
     internal PanelView()
     {
-        Width = 342;
+        Width = PanelWidth;
         Unloaded += (_, _) => CloseNewChatMenu();
         PreviewKeyDown += (_, e) =>
         {
@@ -117,24 +122,32 @@ internal sealed class PanelView : StackPanel
     }
     internal void Render()
     {
+        var presentationChanged = false;
         if (_expandedApproval is { } approvalKey)
         {
-            var current = Conversations.FirstOrDefault(c => c.Key == approvalKey);
-            if (current is null || !HasApproval(current) || _approvalCollapsed != State.Collapsed || _approvalProjects != State.Projects)
+            var current = Conversations.Concat(Recent).FirstOrDefault(c => c.Key == approvalKey);
+            var moved = _approvalCollapsed != State.Collapsed || _approvalProjects != State.Projects;
+            if (current is null || !HasApproval(current) || moved)
+            {
                 CloseApproval();
+                // Once answered, the same chat stays open and goes on with its steps.
+                if (current is not null && !moved && !State.Collapsed && State.Expanded is null) { State.Toggle(approvalKey); presentationChanged = true; }
+            }
             else if (_approvalTarget != Target || _approvalBusy != Busy) CheckApproval(current);
         }
-        var recordsKey = State.Expanded;
-        var recordsClosed = recordsKey is not null &&
-            (State.Collapsed || !Conversations.Any(c => c.Key == recordsKey && HasRecords(c, FindGroup(c))));
-        if (recordsClosed) State.Toggle(recordsKey!);
+        // An expanded chat stays open until the user closes it, whatever its records or its place in the list do.
+        var expandedConversation = State.Expanded is { } expandedKey && !State.Collapsed ? FindExpanded(expandedKey) : null;
+        if (State.Expanded is { } lost && expandedConversation is null) { State.Toggle(lost); presentationChanged = true; }
         var focusedKey = _expandedApproval ?? State.Expanded;
         var state = new RenderState(State.Collapsed, State.Projects, DivisionEnabled, ProgressMode, State.Expanded, State.ExpandedProject,
             Target, Busy, Notice, ScreenMaximumHeight, Loc.Version, _expandedApproval, State.Collapsed ? PendingCount : null);
         var now = DateTimeOffset.Now;
         var projectTimes = State.Projects && !State.Collapsed
             ? Projects.Select(p => PanelPresentation.Relative(p.LastUsed, now)).ToArray() : [];
+        var conversationTimes = Conversations.Concat(State.Projects ? Recent : []).Append(expandedConversation).OfType<Conversation>()
+            .Select(c => PanelPresentation.Relative(c.Activity, now)).ToArray();
         if (_lastRender == state && ReferenceEquals(_lastApps, Apps) && _lastConversations.SequenceEqual(Conversations)
+            && _expandedConversation == expandedConversation && _lastConversationTimes.SequenceEqual(conversationTimes)
             && (!State.Projects || _lastProjects.SequenceEqual(Projects) && _lastRecent.SequenceEqual(Recent)
                 && _lastProjectTimes.SequenceEqual(projectTimes))
             && (State.Collapsed || _lastQuotas is not null && _lastQuotas.Accounts.SequenceEqual(Quotas.Accounts))
@@ -162,12 +175,13 @@ internal sealed class PanelView : StackPanel
         }
         _lastApps = Apps;
         _lastRender = state; _lastConversations = Conversations; _lastRecent = Recent;
+        _expandedConversation = expandedConversation; _lastConversationTimes = conversationTimes;
         _lastProjects = Projects; _lastProjectTimes = projectTimes; _lastGroups = Groups;
         var oldPositions = _rows.Where(p => p.Value.IsArrangeValid && p.Value.IsDescendantOf(this)).ToDictionary(p => p.Key, p => p.Value.TranslatePoint(new Point(), this).Y);
         foreach (var row in _rows.Values) Detach(row);
         foreach (var row in _projectRows.Values) Detach(row.Button);
         foreach (var key in _projectRows.Keys.Where(k => !Projects.Any(p => p.Key == k)).ToArray()) _projectRows.Remove(key);
-        foreach (var key in _rows.Keys.Where(k => !Conversations.Any(c => c.Key == k) && !Recent.Any(c => c.Key == k)).ToArray())
+        foreach (var key in _rows.Keys.Where(k => k != focusedKey && !Conversations.Any(c => c.Key == k) && !Recent.Any(c => c.Key == k)).ToArray())
         { _rows.Remove(key); _rowStates.Remove(key); }
         var titleBar = TitleBar();
         if (Children.Count == 0) Children.Add(titleBar);
@@ -176,9 +190,9 @@ internal sealed class PanelView : StackPanel
         FrameworkElement screen;
         if (focusedKey is not null)
         {
-            var conversation = Conversations.First(c => c.Key == focusedKey);
+            var conversation = expandedConversation?.Key == focusedKey ? expandedConversation : Conversations.Concat(Recent).First(c => c.Key == focusedKey);
             var focused = Rows();
-            AddConversation(focused, conversation);
+            AddConversation(focused, conversation, now);
             var selection = new Border { Child = focused, CornerRadius = new(13), Margin = FocusedListMargin };
             if (focusedKey == State.Expanded && conversation.Ask is not { Kind: not AskKind.Open })
                 selection.SetResourceReference(Border.BackgroundProperty, "Selection");
@@ -194,7 +208,7 @@ internal sealed class PanelView : StackPanel
         {
             quota?.Measure(new Size(Width - _surface.BorderThickness.Left - _surface.BorderThickness.Right, double.PositiveInfinity));
             var minimum = (quota?.DesiredSize.Height ?? 0) + _surface.BorderThickness.Top + _surface.BorderThickness.Bottom +
-                FocusedListMargin.Top + FocusedListMargin.Bottom + ConversationRowHeight + RecordsTop + 6 * StepLineHeight;
+                FocusedListMargin.Top + FocusedListMargin.Bottom + ConversationRowHeight + RecordsTop + 5 * StepRowHeight;
             _surface.Height = Math.Max(_listHeight, minimum);
         }
         Children.Insert(1, _surface);
@@ -203,14 +217,14 @@ internal sealed class PanelView : StackPanel
         if (offset > 0) _scroll!.ScrollToVerticalOffset(offset);
         UpdateLayout();
         if (restoreFocus is not null && _rows.GetValueOrDefault(restoreFocus) is { } restored && restored.IsDescendantOf(this) &&
-            ((Grid)restored.Child).Children[0] is Button { Tag: Button arrow }) arrow.Focus();
+            ((Grid)restored.Child).Children[0] is Button restoredRow) restoredRow.Focus();
         if (!switching)
         {
             foreach (var row in _rows.Where(p => p.Value.IsArrangeValid && p.Value.IsDescendantOf(this) && oldPositions.ContainsKey(p.Key)))
             { var from = oldPositions[row.Key] - row.Value.TranslatePoint(new Point(), this).Y; if (Math.Abs(from) > .1) Motion.Slide(row.Value, from, 200); }
         }
         Resized?.Invoke();
-        if (recordsClosed) PresentationChanged?.Invoke();
+        if (presentationChanged) PresentationChanged?.Invoke();
     }
 
     private StackPanel BuildList(DateTimeOffset now, bool hasQuota)
@@ -222,7 +236,7 @@ internal sealed class PanelView : StackPanel
             if (waiting.Length > 0)
             {
                 var otherWaiting = (PendingCount ?? Conversations.Concat(Recent).DistinctBy(c => c.Key).Count(c => c.Ask is not null)) - 1;
-                AddConversation(list, waiting[0], otherWaiting);
+                AddConversation(list, waiting[0], now, otherWaiting);
             }
             else
             {
@@ -233,7 +247,7 @@ internal sealed class PanelView : StackPanel
         }
         else if (State.Projects)
         {
-            if (waiting.Length > 0) AddConversation(list, waiting[0]);
+            if (waiting.Length > 0) AddConversation(list, waiting[0], now);
             var title = SoftUi.Text(Loc.Get("panel.recentProjects"), 12, "Secondary");
             FrameworkElement header = title;
             if (Apps.Any(app => app.Has(AppCapability.NewProject)))
@@ -263,12 +277,12 @@ internal sealed class PanelView : StackPanel
         {
             var between = false;
             var available = ScreenMaximumHeight - (hasQuota ? 87 : 20);
-            var maximum = double.IsPositiveInfinity(available) ? 5 : (int)Math.Clamp(Math.Floor(available / 41), 1, 5);
+            var maximum = double.IsPositiveInfinity(available) ? 5 : (int)Math.Clamp(Math.Floor(available / (ConversationRowHeight + 1)), 1, 5);
             foreach (var c in Conversations.OrderBy(c => c.Ask is not null ? 0 : c.DisplayStatus == ConversationStatus.Completed ? 1 : 2).Take(maximum))
             {
                 var ordinary = c.Ask is null;
-                if (between && ordinary) list.Children.Add(SoftUi.Line(36));
-                AddConversation(list, c);
+                if (between && ordinary) list.Children.Add(SoftUi.Line(ConversationRowInset + ConversationIconWidth + ConversationTitleInset));
+                AddConversation(list, c, now);
                 between = ordinary;
             }
         }
@@ -369,10 +383,12 @@ internal sealed class PanelView : StackPanel
         return selected;
     }
 
+    private static string CurrentStep(WorkGroup? group) => group?.PlanSteps.FirstOrDefault(p => p.Status == WorkStatus.Doing)?.Text ?? "";
     private static bool WorkMatches(ImmutableArray<WorkGroup> old, ImmutableArray<WorkGroup> next, string? expanded)
     {
         if (old == next) return true;
-        return old.Select(g => (g.Key, g.PlanDone, g.PlanTotal, g.Assignments.Length)).SequenceEqual(next.Select(g => (g.Key, g.PlanDone, g.PlanTotal, g.Assignments.Length))) &&
+        static (string, int, int, int, string) Row(WorkGroup g) => (g.Key, g.PlanDone, g.PlanTotal, g.Assignments.Length, CurrentStep(g));
+        return old.Select(Row).SequenceEqual(next.Select(Row)) &&
             SameExpanded(old.FirstOrDefault(g => g.Key == expanded), next.FirstOrDefault(g => g.Key == expanded));
     }
     private static bool SameExpanded(WorkGroup? a, WorkGroup? b) => a is null || b is null ? a == b :
@@ -416,30 +432,43 @@ internal sealed class PanelView : StackPanel
     }
     private WorkGroup? FindGroup(Conversation c) => Groups.FirstOrDefault(g => g.Key == c.Key);
 
-    private bool HasRecords(Conversation c, WorkGroup? group) =>
-        !c.AppClosed && group is not null && (group.PlanTotal > 0 || DivisionEnabled && !group.Assignments.IsEmpty);
+    // A source that cannot be read for a moment must not close what the user is reading: the last known chat stays,
+    // without a status nobody can confirm. Only a switched-off app or an archived chat with no copy ends it.
+    private Conversation? FindExpanded(string key)
+    {
+        if (Conversations.Concat(Recent).FirstOrDefault(c => c.Key == key) is { } current) return current;
+        return _expandedConversation is { } last && last.Key == key && Describe(last.App) is not null
+            ? last with { Status = ConversationStatus.Idle, RecordedAsk = null, CompletedAt = null } : null;
+    }
 
-    private void AddConversation(Panel list, Conversation c, int otherWaiting = 0)
+    private void AddConversation(Panel list, Conversation c, DateTimeOffset now, int otherWaiting = 0)
     {
         var ask = c.Ask;
         var waiting = ask is { Kind: not AskKind.Open };
         var approvalExpanded = _expandedApproval == c.Key;
         var group = FindGroup(c);
-        var records = HasRecords(c, group);
-        var expanded = records && !State.Collapsed && State.Expanded == c.Key;
+        var expanded = !State.Collapsed && State.Expanded == c.Key && _expandedApproval is null;
         var displayStatus = c.DisplayStatus;
-        var progress = group?.PlanTotal > 0 && displayStatus == ConversationStatus.Running ? $" {group.PlanDone}/{group.PlanTotal}" : "";
+        var running = displayStatus == ConversationStatus.Running;
+        var progress = group?.PlanTotal > 0 && running ? $" {group.PlanDone}/{group.PlanTotal}" : "";
         var accessibleStatus = ask is not null ? Loc.Get(ask.Kind == AskKind.Approval ? "answer.needsApproval" : "answer.needsAnswer")
             : ConversationRules.FullText(displayStatus) + progress;
         var status = otherWaiting > 0 ? Loc.Format("answer.more", otherWaiting) : (ask is null && displayStatus == ConversationStatus.Idle ? "" : accessibleStatus);
         if (otherWaiting > 0) accessibleStatus += " " + status;
-        var state = new RowState(c.DisplayTitle, displayStatus, expanded || approvalExpanded, status, AppName(c.App), records, HasApproval(c), State.Collapsed, Loc.Version, ask?.Kind, ask?.QuestionCount ?? 0);
+        // What it is doing now, or how long ago it stopped.
+        var detail = running && ask is null ? expanded ? "" : CurrentStep(group)
+            : PanelPresentation.Relative(c.Activity, now);
+        var state = new RowState(c.DisplayTitle, displayStatus, expanded || approvalExpanded, status, AppName(c.App), detail, HasApproval(c), State.Collapsed, Loc.Version, ask?.Kind, ask?.QuestionCount ?? 0);
         if (!_rows.TryGetValue(c.Key, out var wrapper))
         {
             var button = SoftUi.Row();
-            button.Click += (_, _) => OpenConversation?.Invoke((Conversation)button.DataContext);
+            button.Focusable = true;
+            button.Click += (_, _) => ChangePresentation(() => ToggleConversation((Conversation)button.DataContext));
+            button.PreviewKeyDown += RowMenuKey;
             Grid.SetColumnSpan(button, 2);
-            _rows[c.Key] = wrapper = new Border { Child = SoftUi.Columns([-1, 0], button), CornerRadius = new(13) };
+            var layoutGrid = SoftUi.Columns([-1, 0], button);
+            layoutGrid.ColumnDefinitions[1].Width = GridLength.Auto;
+            _rows[c.Key] = wrapper = new Border { Child = layoutGrid, CornerRadius = new(13) };
         }
         var layout = (Grid)wrapper.Child;
         var rowButton = (Button)layout.Children[0];
@@ -447,61 +476,54 @@ internal sealed class PanelView : StackPanel
         if (_rowStates.GetValueOrDefault(c.Key) != state)
         {
             _rowStates[c.Key] = state;
-            var showArrow = state.HasApproval || records && !State.Collapsed;
             var color = waiting ? "WaitText" : ask is not null ? "Error" : displayStatus switch
             {
                 ConversationStatus.Error => "Error", ConversationStatus.Running => "Accent", _ => "Secondary"
             };
-            var title = SoftUi.Title(state.Title, 13.5, waiting ? "WaitText" : "Text", waiting || expanded);
-            title.Margin = new(ConversationTitleInset, 0, 4, 0);
-            var app = SoftUi.RightText(state.AppName, 11.5, waiting ? "WaitText" : "Secondary");
+            var quiet = waiting ? "WaitText" : "Secondary";
+            var title = SoftUi.Title(state.Title, 14, waiting ? "WaitText" : "Text", waiting || state.Expanded);
+            title.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+            title.LineHeight = ConversationTitleLine;
+            if (state.Expanded) { title.TextWrapping = TextWrapping.Wrap; title.MaxHeight = 3 * ConversationTitleLine; }
             var symbol = displayStatus switch
             {
                 ConversationStatus.Waiting => "hand", ConversationStatus.Running => "run",
                 ConversationStatus.Completed => "ok", ConversationStatus.Error => "err", _ => "idle"
             };
+            var app = SoftUi.Text(state.AppName, 12, quiet);
             if (waiting) app.FontWeight = FontWeights.Bold;
-            var statusLabel = SoftUi.RightText(status, 11.5, color);
-            statusLabel.Margin = new(status.Length == 0 ? 0 : 8, 0, 0, 0);
-            var cells = SoftUi.Columns([ask is null ? ConversationIconWidth : 20, -1, 0, 0],
-                ask is null ? SoftUi.Icon(symbol, 15, color) : AskBadge(ask), title, app, statusLabel);
-            cells.ColumnDefinitions[2].Width = GridLength.Auto;
-            cells.ColumnDefinitions[3].Width = GridLength.Auto;
-            cells.Margin = new(ConversationRowInset, 0, ConversationRowInset + (showArrow ? 33 : 0), 0);
-            rowButton.Content = cells; rowButton.Height = ConversationRowHeight;
-            var accessible = $"{title.Text} {state.AppName} {accessibleStatus}";
-            rowButton.ToolTip = accessible;
-            AutomationProperties.SetName(rowButton, accessible);
+            var statusLabel = SoftUi.Text(status, 12, color, ask is not null);
+            statusLabel.Margin = new(status.Length == 0 ? 0 : 10, 0, 0, 0);
+            var detailLabel = SoftUi.Title(detail, 12, quiet);
+            detailLabel.Margin = new(10, 0, 0, 0);
+            var facts = SoftUi.Columns([0, 0, -1], app, statusLabel, detailLabel);
+            facts.ColumnDefinitions[0].Width = facts.ColumnDefinitions[1].Width = GridLength.Auto;
+            facts.Margin = new(0, 2, 0, 0);
+            var texts = SoftUi.Stack(title, facts);
+            texts.VerticalAlignment = VerticalAlignment.Center;
+            texts.Margin = new(ConversationTitleInset, 0, 6, 0);
+
+            var name = $"{title.Text} {state.AppName} {accessibleStatus}";
+            var open = SoftUi.Button(Loc.Get("conv.open"), height: 28);
+            open.Width = 52; open.CornerRadius = new(14);
+            open.Margin = new(0, 0, ConversationRowInset, 0);
+            open.VerticalAlignment = VerticalAlignment.Center;
+            open.Click += (_, _) => OpenConversation?.Invoke((Conversation)rowButton.DataContext);
+            NameTitleButton(open, Loc.Format("conv.openNamed", state.AppName, title.Text));
+            Grid.SetColumn(open, 1);
+
+            var cells = SoftUi.Columns([ConversationIconWidth, -1, 14],
+                ask is null ? SoftUi.Icon(symbol, 16, color) : AskBadge(ask), texts, SoftUi.Icon(state.Expanded ? "fold" : "open", 13, quiet));
+            cells.Margin = new(ConversationRowInset, state.Expanded ? 8 : 0, ConversationRowInset + open.Width + 10, state.Expanded ? 8 : 0);
+            rowButton.Content = cells;
+            rowButton.MinHeight = ConversationRowHeight;
+            rowButton.Height = state.Expanded ? double.NaN : ConversationRowHeight;
+            rowButton.ToolTip = name;
+            AutomationProperties.SetName(rowButton, name);
+            AutomationProperties.SetItemStatus(rowButton, Loc.Get(state.Expanded ? "conv.expanded" : "conv.folded"));
+            rowButton.Tag = open;
             if (layout.Children.Count > 1) layout.Children.RemoveAt(1);
-            layout.ColumnDefinitions[1].Width = new(showArrow ? 33 : 0);
-            rowButton.Tag = null;
-            if (showArrow)
-            {
-                var name = Loc.Format(state.HasApproval ? "approval.respond" : "division.showRecords", title.Text);
-                var arrow = SoftUi.Row(new Border
-                {
-                    Background = Brushes.White, BorderThickness = new(.7), CornerRadius = new(12),
-                    Width = 24, Height = 24, Child = SoftUi.Icon(expanded || approvalExpanded ? "fold" : "open", 13, "AccentOnWhite")
-                });
-                ((Border)arrow.Content).SetResourceReference(Border.BorderBrushProperty, "Edge");
-                arrow.Width = arrow.Height = 24;
-                arrow.HorizontalAlignment = HorizontalAlignment.Center;
-                arrow.VerticalAlignment = VerticalAlignment.Center;
-                arrow.Focusable = true;
-                Grid.SetColumn(arrow, 1);
-                NameTitleButton(arrow, name);
-                arrow.Click += (_, _) => ChangePresentation(() =>
-                {
-                    var current = (Conversation)rowButton.DataContext;
-                    if (State.Expanded == current.Key) ToggleRecords(current);
-                    else if (HasApproval(current)) ToggleApproval(current);
-                    else ToggleRecords(current);
-                });
-                layout.Children.Add(arrow);
-                rowButton.Tag = arrow;
-            }
-            rowButton.PreviewKeyDown -= RowMenuKey;
-            rowButton.PreviewKeyDown += RowMenuKey;
+            layout.Children.Add(open);
             if (waiting) wrapper.SetResourceReference(Border.BackgroundProperty, "Wait");
             else wrapper.Background = null;
             if (waiting && wrapper.Tag is not true && wrapper.IsLoaded) Motion.Fade(wrapper, 260);
@@ -516,7 +538,7 @@ internal sealed class PanelView : StackPanel
                 if (approval.Parent is ScrollViewer previous) previous.Content = null;
                 body = approval;
             }
-            else body = Division(c, group!);
+            else body = Division(c, group);
             _scroll = Scroller(body);
             Grid.SetRow(_scroll, 1);
             list.Children.Add(_scroll);
@@ -525,14 +547,17 @@ internal sealed class PanelView : StackPanel
 
     private void RowMenuKey(object sender, KeyEventArgs e)
     {
-        if (e.Key is not (Key.Right or Key.Apps) || sender is not Button { Tag: Button arrow }) return;
+        if (e.Key is not (Key.Right or Key.Apps) || sender is not Button { DataContext: Conversation conversation }) return;
         e.Handled = true;
-        arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ChangePresentation(() => ToggleConversation(conversation));
     }
 
-    private void ToggleRecords(Conversation conversation)
+    // A click on a chat only shows or hides its details here. Leaving for the AI app is the Open button's job.
+    private void ToggleConversation(Conversation conversation)
     {
+        if (State.Expanded != conversation.Key && HasApproval(conversation)) { ToggleApproval(conversation); return; }
         CloseApproval();
+        State.Collapsed = false;
         State.Toggle(conversation.Key);
         PresentationChanged?.Invoke();
         Render();
@@ -563,6 +588,16 @@ internal sealed class PanelView : StackPanel
         _approvalCheck?.Cancel();
         _expandedApproval = null;
         _approvalBody = null;
+    }
+
+    // The choice is on its way: its buttons go, the chat the user was reading stays.
+    internal void ApprovalSent()
+    {
+        var key = _expandedApproval;
+        CloseApproval();
+        if (key is null || State.Collapsed || State.Expanded is not null) return;
+        State.Toggle(key);
+        PresentationChanged?.Invoke();
     }
 
     private void ToggleApproval(Conversation conversation)
@@ -616,45 +651,75 @@ internal sealed class PanelView : StackPanel
         }, _ => { });
     }
 
-    private UIElement Division(Conversation c, WorkGroup group)
+    private UIElement Division(Conversation c, WorkGroup? group)
     {
-        var stack = new StackPanel { Margin = new(10, RecordsTop, 10, 9) };
-        foreach (var step in group.PlanSteps)
+        var stack = new StackPanel { Margin = new(ConversationRowInset, RecordsTop, ConversationRowInset, 10) };
+        var steps = group?.PlanSteps ?? [];
+        var people = DivisionEnabled && group is not null && !group.Assignments.IsEmpty;
+        if (c.Ask is { Kind: not AskKind.Approval } || c.Ask is not null && !HasApproval(c)) stack.Children.Add(Hint("conv.answerThere"));
+        else if (HasApproval(c))
+        {
+            // Never swapped in by itself: approval buttons must not appear under a pointer that was aiming at something else.
+            var choices = SoftUi.Button(Loc.Get("approval.show"), action: () => ChangePresentation(() => ToggleApproval(c)), height: 36);
+            choices.Margin = new(ConversationIconWidth + ConversationTitleInset, 2, 0, 10);
+            stack.Children.Add(choices);
+        }
+        else if (steps.IsEmpty && !people) stack.Children.Add(Hint("conv.noSteps"));
+        foreach (var step in steps)
         {
             var doing = step.Status == WorkStatus.Doing;
             var icon = step.Status == WorkStatus.Done ? "ok" : doing ? "run" : "wait";
-            var text = SoftUi.Text(step.Text, 12.5, doing ? "Text" : "Secondary", doing);
+            var text = SoftUi.Text(step.Text, 13, doing ? "Text" : "Secondary", doing);
             text.TextWrapping = TextWrapping.Wrap;
             text.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
             text.LineHeight = StepLineHeight;
-            text.MaxHeight = 2 * StepLineHeight;
+            text.MaxHeight = 3 * StepLineHeight;
+            text.Margin = new(0, 4, 0, 4);
             text.ToolTip = new TextBlock { Text = text.Text, TextWrapping = TextWrapping.Wrap, MaxWidth = 340 };
             AutomationProperties.SetName(text, text.Text);
-            var row = SoftUi.Columns([26, -1], SoftUi.Icon(icon, 14, doing ? "Accent" : "Secondary"), text);
-            row.MinHeight = 2 * StepLineHeight;
+            var row = SoftUi.Columns([ConversationIconWidth, ConversationTitleInset, -1], SoftUi.Icon(icon, 15, doing ? "Accent" : "Secondary"), new Border(), text);
+            row.MinHeight = StepRowHeight;
             stack.Children.Add(row);
         }
-        if (DivisionEnabled && !group.Assignments.IsEmpty)
+        if (people)
         {
-            stack.Children.Add(Person(group.Manager, group.ManagerWhat, group.Status, true));
+            if (!steps.IsEmpty) stack.Children.Add(new Border { Height = 8 });
+            stack.Children.Add(Person(group!.Manager, group.ManagerWhat, group.Status, true));
             for (var i = 0; i < group.Assignments.Length; i++)
             { var assignment = group.Assignments[i]; stack.Children.Add(Person(assignment.Who, assignment.What, assignment.Status, false, i == group.Assignments.Length - 1)); }
         }
-        var all = SoftUi.Button(Loc.Get("division.seeAll"), "more", () => Work?.Invoke(c.Key), 22);
-        all.Background = null;
-        all.ForegroundKey = "Text";
-        var plan = group.PlanTotal > 0 ? PlanProgress(group) : new TextBlock();
-        var footer = SoftUi.Columns([-1, 74], plan, all);
-        footer.Margin = new(26, 4, 0, 0);
-        stack.Children.Add(footer);
+        if (group is not null && (!steps.IsEmpty || people))
+        {
+            var all = SoftUi.Button(Loc.Get("division.seeAll"), "more", () => Work?.Invoke(c.Key), 28);
+            all.Background = null;
+            all.ForegroundKey = "Text";
+            all.HorizontalAlignment = HorizontalAlignment.Right;
+            all.Margin = new(0, 6, 0, 0);
+            stack.Children.Add(all);
+        }
         return stack;
     }
-    private static TextBlock PlanProgress(WorkGroup group) =>
-        SoftUi.Text(Loc.Format("plan.progress", group.PlanDone, group.PlanTotal, group.PlanSteps.FirstOrDefault(p => p.Status == WorkStatus.Doing)?.Text ?? ""), 12, "Secondary");
+    private static TextBlock Hint(string key)
+    {
+        var text = SoftUi.Text(Loc.Get(key), 13, "Secondary");
+        text.TextWrapping = TextWrapping.Wrap;
+        text.LineHeight = StepLineHeight;
+        text.Margin = new(ConversationIconWidth + ConversationTitleInset, 4, 0, 8);
+        return text;
+    }
     private static UIElement Person(WorkPerson person, string what, string status, bool manager, bool last = false)
     {
         var name = person.Observed ? person.DisplayName : Loc.Get("person.unconfirmed");
-        var row = SoftUi.Columns([26, 96, -1, 16], SoftUi.TimelineDot(manager, last), SoftUi.Text(name, 12.5, "Text", true), SoftUi.Title(what, 12.5), SoftUi.Icon(status == WorkStatus.Done ? "ok" : status == WorkStatus.Unconfirmed ? "wait" : status == WorkStatus.Waiting ? "hand" : "run", 14)); row.Height = 27; return row;
+        var task = SoftUi.Title(what, 12.5, "Secondary");
+        task.Margin = new(0, 2, 0, 0);
+        var texts = SoftUi.Stack(SoftUi.Text(name, 13, "Text", true), task);
+        texts.VerticalAlignment = VerticalAlignment.Center;
+        texts.ToolTip = task.Text.Length == 0 ? null : new TextBlock { Text = task.Text, TextWrapping = TextWrapping.Wrap, MaxWidth = 340 };
+        var dot = SoftUi.TimelineDot(manager, last, PersonRowHeight);
+        var row = SoftUi.Columns([ConversationIconWidth, ConversationTitleInset, -1, 16], dot, new Border(), texts,
+            SoftUi.Icon(status == WorkStatus.Done ? "ok" : status == WorkStatus.Unconfirmed ? "wait" : status == WorkStatus.Waiting ? "hand" : "run", 15));
+        row.Height = PersonRowHeight;
+        return row;
     }
     private void AddProject(StackPanel list, ProjectEntry project, DateTimeOffset now)
     {
@@ -693,26 +758,10 @@ internal sealed class PanelView : StackPanel
             return;
         }
         var content = new StackPanel { Margin = new(10, 0, 10, 9) };
-        foreach (var c in PanelPresentation.ProjectConversations(project, Recent))
-        {
-            if (c.AppClosed || c.Ask is not null && !Conversations.Any(top => top.Key == c.Key && top.Ask is not null))
-            {
-                AddConversation(content, c);
-                continue;
-            }
-            var symbol = SoftUi.Icon(c.Status switch { ConversationStatus.Waiting => "hand", ConversationStatus.Running => "run", ConversationStatus.Error => "err", ConversationStatus.Completed => "ok", _ => "back" }, 14, "Secondary");
-            var title = SoftUi.Title(c.DisplayTitle, 12.5);
-            var statusText = PanelPresentation.Relative(c.Activity, now);
-            var status = SoftUi.RightText(statusText, 12, "Secondary");
-            status.Margin = new(0, 0, 8, 0);
-            var arrow = SoftUi.Icon("more", 13, "Secondary");
-            var cells = SoftUi.Columns([14, 8, -1, Loc.IsChinese ? 76 : 96, 13], symbol, new Border(), title, status, arrow);
-            var button = SoftUi.Row(cells);
-            button.Height = 40;
-            button.Click += (_, _) => OpenConversation?.Invoke(c);
-            AutomationProperties.SetName(button, $"{title.Text} {AppName(c.App)} {ConversationRules.FullText(c.Status)}");
-            content.Children.Add(button);
-        }
+        // The chat that waits for an answer already stands above the projects; a row has one place only.
+        var top = Conversations.FirstOrDefault(c => c.Ask is not null)?.Key;
+        foreach (var c in PanelPresentation.ProjectConversations(project, Recent).Where(c => c.Key != top))
+            AddConversation(content, c, now);
         var open = SoftUi.Button(project.App == TargetApp.Nimbalyst ? Loc.Format("project.openIn", name) : Loc.Get("project.newChatHere"),
             "plus", () => OpenProject?.Invoke(project), 38, true);
         open.Margin = new(0, 7, 0, 2);

@@ -4,6 +4,8 @@
 
 ![AI Keypad: usage, one chat expanded to show its progress, and the bottom controls](docs/images/panel-en.png)
 
+[Try the interactive demo](https://rxxldq.club/ai-keypad/)
+
 AI Keypad is a small floating panel for Windows. It shows what your AI apps (Claude, Codex and Nimbalyst) are doing and lets you open a chat, allow or deny a request, or start a new chat. It never takes the keyboard focus from the window you are typing in.
 
 Optionally it also shows which AI is doing which part of a big task (a "roles" view). By default that view is off.
@@ -16,7 +18,7 @@ Optionally it also shows which AI is doing which part of a big task (a "roles" v
 
 ## Download and open
 
-1. Download `AiKeypad-1.0.1-win-x64.zip` from the [latest release](https://github.com/rxxldq/ai-keypad/releases/latest) of this project.
+1. Download `AiKeypad-1.1.0-win-x64.zip` from the [latest release](https://github.com/rxxldq/ai-keypad/releases/latest) of this project.
 2. Right-click the zip, choose Extract All, and pick a folder you will keep, for example a folder in your Documents. Do not run it from inside the zip.
 3. Open the extracted folder and double-click `AiKeypad.exe`.
 
@@ -81,13 +83,15 @@ By default, AI Keypad makes no network requests and never reads passwords, token
 
 ## Panel and usage
 
-A row turns red when an AI has a question. Click the row to open the conversation and answer there. For Nimbalyst, the keypad can switch to the corresponding project window when it identifies one. Choose the conversation and approve or reject requests in Nimbalyst itself. Click New chat and pick Claude, Codex or Nimbalyst.
+Click a chat to expand it and see its steps and roles. Click it again to close it; it never closes by itself. The Open button on each row takes you to the AI app.
+
+A row turns red when an AI has a question. Click Open to go to the conversation and answer there. For Nimbalyst, the keypad can switch to the corresponding project window when it identifies one. Choose the conversation and approve or reject requests in Nimbalyst itself. Click New chat and pick Claude, Codex or Nimbalyst.
 
 Open-ended questions appear for up to 24 hours after a turn ends, or until you open that chat. Question cards and approvals stay visible while they are pending. Closed apps have no red markers.
 
-In Claude and Codex, the round arrow on a row marked Needs approval expands Allow once, Allow for this chat, Always allow and Decline. They are enabled after the foreground window passes the chat check. Review the request before approving. Always allow creates a rule you can undo in the AI app. The arrow on other rows expands an available plan or assignment record.
+In Claude and Codex, clicking a chat marked Needs approval expands Allow once, Allow for this chat, Always allow and Decline. They are enabled after the foreground window passes the chat check. Review the request before approving. Always allow creates a rule you can undo in the AI app. Once you have answered, the chat stays expanded and shows its next steps.
 
-The panel shows the five-hour percentage and bar plus the weekly percentage. Hover for both remaining amounts and reset times. A stale or unreadable value gets a short notice. Idle rows have no status label. Open Settings from the gear to change colors, language, apps or where the keypad appears.
+The panel shows the five-hour percentage and bar plus the weekly percentage. Hover for both remaining amounts and reset times. A stale or unreadable value gets a short notice. Idle and finished chats show how long ago they stopped, running chats show the current step. Open Settings from the gear to change colors, language, apps or where the keypad appears.
 
 Click **Refresh usage** next to the gear, or click a usage card, to refresh the visible apps. The default setup rereads local data. An optional refresh script can check every five minutes and run `claude auth status --json` once if Claude's credentials have expired, without sending a model request. See [Quota display](docs/quota-setup.en.md).
 

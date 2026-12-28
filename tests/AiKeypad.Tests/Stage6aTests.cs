@@ -126,7 +126,7 @@ public sealed class Stage6aTests
             var tree = PresentationTests.Tree(root).ToArray();
             Assert.Equal(enabled, tree.Any(node => AutomationProperties.GetName(node) == "任务与分工"));
             Assert.Contains(tree.OfType<TextBlock>(), node => node.Text == "看全部");
-            Assert.Contains(tree.OfType<TextBlock>(), node => node.Text.StartsWith("计划 ", StringComparison.Ordinal));
+            Assert.Contains(tree.OfType<TextBlock>(), node => node.Text == Fixture.Groups.First(group => group.Key == key).PlanSteps[0].Text);
         }
     });
 

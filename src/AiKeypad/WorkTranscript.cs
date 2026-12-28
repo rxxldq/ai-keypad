@@ -7,7 +7,7 @@ internal sealed class TraceCheckpoint
 {
     public string Kind { get; set; } = "";
     // A checkpoint written by an older fold (no head facts, different plan rules) is ignored and rebuilt.
-    internal const int CurrentVersion = 4; // 4: states are language-neutral ids, so older checkpoints (Chinese status text) are rebuilt
+    internal const int CurrentVersion = 5; // 5: messages sent during a turn are kept; 4: states are language-neutral ids, so older checkpoints (Chinese status text) are rebuilt
     public int Version { get; set; }
     public TranscriptIdentity Identity { get; set; }
     public long Offset { get; set; }

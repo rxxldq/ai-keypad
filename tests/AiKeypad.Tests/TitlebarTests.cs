@@ -23,7 +23,7 @@ public sealed class TitlebarTests
     {
         var panel = CreatePanel(english, mode);
         panel.Render();
-        var root = PresentationTests.RenderRoot(panel, 364);
+        var root = PresentationTests.RenderRoot(panel, PanelView.ShellWidth);
         PresentationTests.Layout(root);
         var tree = PresentationTests.Tree(root).ToArray();
         var minimize = NamedButton(tree, english ? "Minimize to taskbar" : "最小化到任务栏");
@@ -72,7 +72,7 @@ public sealed class TitlebarTests
         var panel = CreatePanel(true, "collapsed");
         panel.Apps = panel.Apps.Where(app => !app.Has(AppCapability.Quota)).ToArray();
         panel.Render();
-        var root = PresentationTests.RenderRoot(panel, 364);
+        var root = PresentationTests.RenderRoot(panel, PanelView.ShellWidth);
         PresentationTests.Layout(root);
         Assert.False(NamedButton(PresentationTests.Tree(root).ToArray(), "Refresh usage").IsEnabled);
     });
@@ -108,7 +108,7 @@ public sealed class TitlebarTests
         var calls = 0;
         panel.RefreshQuota = () => { calls++; panel.RefreshingQuota = true; };
         panel.Render();
-        var root = PresentationTests.RenderRoot(panel, 364);
+        var root = PresentationTests.RenderRoot(panel, PanelView.ShellWidth);
         PresentationTests.Layout(root);
         var tree = PresentationTests.Tree(root).ToArray();
         var button = NamedButton(tree, "刷新额度");
@@ -181,7 +181,7 @@ public sealed class TitlebarTests
         panel.Minimize = () => state.Minimize(() => saved++);
         panel.ClosePanel = () => exited++;
         panel.Render();
-        var root = PresentationTests.RenderRoot(panel, 364);
+        var root = PresentationTests.RenderRoot(panel, PanelView.ShellWidth);
         PresentationTests.Layout(root);
         var tree = PresentationTests.Tree(root).ToArray();
         Invoke(NamedButton(tree, "最小化到任务栏"));
@@ -243,7 +243,7 @@ public sealed class TitlebarTests
         var panel = CreatePanel(false, mode);
         panel.ScreenMaximumHeight = PanelView.ScreenHeight(workHeight);
         panel.Render();
-        var root = PresentationTests.RenderRoot(panel, 364);
+        var root = PresentationTests.RenderRoot(panel, PanelView.ShellWidth);
         PresentationTests.Layout(root);
         Assert.InRange(root.ActualHeight, 1, workHeight);
         var screen = PresentationTests.Tree(root).OfType<ScrollViewer>().Single(s => s.Content is StackPanel);

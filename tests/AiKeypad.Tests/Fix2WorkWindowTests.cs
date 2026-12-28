@@ -150,6 +150,23 @@ public sealed class Fix2WorkWindowTests
         Invoke(root, "收起"); root.UpdateLayout();
         Assert.DoesNotContain(Visuals<TextBlock>(root), t => t.Text == "做第8件");
     });
+    [Fact]
+    public void ATaskOnTheDetailPageStaysAsTheUserLeftIt() => OnSta(() =>
+    {
+        WorkGroup Task(string key, string status) => Group("Claude:" + key, status, [Assignment(key, "做" + key, WorkStatus.Done, 5)]) with { Title = "任务" + key };
+        string? opened = null;
+        var view = new WorkView { Groups = [Task("a", WorkStatus.Active), Task("b", WorkStatus.Done)], Detail = true, Open = key => opened = key }; var root = Layout(view);
+        bool Shown(string key) => Visuals<TextBlock>(root).Any(t => t.Text == "做" + key);
+        Button Header(string key) => Visuals<Button>(root).Single(b => AutomationProperties.GetName(b).StartsWith("任务" + key));
+        Assert.True(Shown("a")); Assert.False(Shown("b"));
+        // The end of the work does not close it, and new work does not open by itself.
+        view.Groups = [Task("a", WorkStatus.Done), Task("b", WorkStatus.Active), Task("c", WorkStatus.Active)]; view.Render(); root.UpdateLayout();
+        Assert.True(Shown("a")); Assert.False(Shown("b")); Assert.False(Shown("c"));
+        Header("a").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); root.UpdateLayout(); Assert.False(Shown("a"));
+        Header("b").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); root.UpdateLayout(); Assert.True(Shown("b"));
+        view.Render(); root.UpdateLayout(); Assert.False(Shown("a")); Assert.True(Shown("b")); Assert.Null(opened);
+        Invoke(root, Loc.Format("conv.openNamed", "Claude", "任务b")); Assert.Equal("Claude:b", opened); Assert.True(Shown("b"));
+    });
     private static void Invoke(DependencyObject root, string name)
     {
         var button = Assert.Single(Visuals<Button>(root), b => AutomationProperties.GetName(b) == name);
@@ -185,14 +202,14 @@ public sealed class Fix2WorkWindowTests
     public void DetailWithoutAnyPlanHasNoPlanColumnDividerAndUsesANarrowWindow() => OnSta(() =>
     {
         var bare = new WorkView { Groups = [Group("Claude:a", WorkStatus.Active, [Assignment("a", "做事", WorkStatus.Active)])], Detail = true }; var root = Layout(bare);
-        Assert.Equal(580, bare.Width);
+        Assert.Equal(WorkView.DetailWidthWithoutPlan, bare.Width);
         Assert.DoesNotContain(Visuals<TextBlock>(root), t => t.Text == "计划");
         Assert.DoesNotContain(Visuals<Border>(root), b => b.BorderThickness == new Thickness(1, 0, 0, 0));
         var task = Visuals<TextBlock>(root).Single(t => t.Text == "做事");
         Assert.True(task.TranslatePoint(new Point(), root).X + task.ActualWidth > 300);
         ImmutableArray<WorkPlanStep> plan = [new("查清", WorkStatus.Done), new("接进界面", WorkStatus.Doing)];
         var mixed = new WorkView { Groups = [Group("Claude:a", WorkStatus.Active, [], plan), Group("Claude:b", WorkStatus.Active, [])], Detail = true }; root = Layout(mixed);
-        Assert.Equal(768, mixed.Width);
+        Assert.Equal(WorkView.DetailWidth, mixed.Width);
         Assert.Single(Visuals<TextBlock>(root), t => t.Text == "计划");
         Assert.Single(Visuals<Border>(root), b => b.BorderThickness == new Thickness(1, 0, 0, 0));
     });

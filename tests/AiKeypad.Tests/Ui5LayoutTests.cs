@@ -116,10 +116,10 @@ public sealed class Ui5LayoutTests
         var probe = new TextBlock { FontFamily = app.FontFamily, FontSize = app.FontSize, Text = app.Text };
         probe.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         Assert.True(app.ActualWidth >= probe.DesiredSize.Width);
-        var title = Find(root, "小键盘卡顿排查"); var row = Assert.IsType<Grid>(title.Parent);
-        var icons = row.Children.OfType<Viewbox>().ToArray();
-        Near(8, X(title, root) - Right(icons[0], root));
-        Near(Right(row, root), Right(icons[1], root));
+        // Chats inside a project are the same rows as in the chat list.
+        var title = Find(root, "小键盘卡顿排查"); var row = Assert.IsType<Grid>(Assert.IsType<StackPanel>(title.Parent).Parent);
+        Assert.Equal(2, row.Children.OfType<Viewbox>().Count());
+        Assert.IsAssignableFrom<Button>(Assert.Single(Visuals<Button>(root), b => ReferenceEquals(b.Content, row)).Tag);
     });
 
     [Fact]
@@ -163,18 +163,22 @@ public sealed class Ui5LayoutTests
         Assert.All(waiting.GradientStops, stop =>
             Assert.True(Theme.Contrast("#ffffff", stop.Color.ToString()) >= 4.5));
         Assert.Equal(FontWeights.Bold, Find(root, "个人网站换首页").FontWeight);
-        var app = Visuals<TextBlock>(root).First(t => t.Text == "Codex" && t.FontSize == 11.5);
+        var app = ((StackPanel)VisualTreeHelper.GetParent(Find(root, "个人网站换首页"))).Children.OfType<Grid>().Single().Children.OfType<TextBlock>().First();
+        Assert.Equal("Codex", app.Text);
         Assert.Equal(FontWeights.Bold, app.FontWeight);
     });
 
     [Fact]
-    public void ConversationAndProjectRowsExposeNamedInvokeAndOpenConversations() => OnSta(() =>
+    public void ConversationAndProjectRowsExposeNamedInvokeAndExpand() => OnSta(() =>
     {
         var panel = Fixture.Panel(); var opened = 0; panel.OpenConversation = _ => opened++;
         panel.Projects = panel.Projects.SetItem(0, panel.Projects[0] with { LastUsed = DateTimeOffset.Now });
         var root = Layout(panel);
         InvokeRow(root, "AI 小键盘软件改造 Claude 运行中 2/5");
-        Assert.Null(panel.State.Expanded); Assert.Equal(1, opened);
+        Assert.Equal(0, opened);
+        Assert.Equal("AI 小键盘软件改造", panel.Conversations.Single(c => c.Key == panel.State.Expanded).Title);
+        root.UpdateLayout();
+        InvokeRow(root, "在 Claude 里打开 AI 小键盘软件改造"); Assert.Equal(1, opened);
         panel.State.ToggleProjects(); panel.Render(); root.UpdateLayout();
         InvokeRow(root, "AI 小键盘 Claude 刚刚");
         Assert.Equal(Fixture.Projects[0].Key, panel.State.ExpandedProject);

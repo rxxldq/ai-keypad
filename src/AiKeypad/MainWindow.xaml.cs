@@ -15,7 +15,7 @@ public partial class MainWindow : Window, IDisposable
     private readonly AppAvailability _apps = new();
     private readonly IReadOnlyList<AppDefinition> _configuredApps;
     private IReadOnlyList<AppDefinition> _catalog;
-    private readonly DispatcherTimer _appTimer;
+    private readonly DispatcherTimer _appTimer, _clockTimer;
     private long _lastAppScan;
     private bool _scanningApps, _pendingAppScan;
     private string? _startupNotice;
@@ -62,13 +62,15 @@ public partial class MainWindow : Window, IDisposable
     {
         _windowState = new(this, () => Settings is { TaskbarIcon: true });
         Settings = _settingsStore.Load();
-        Loc.Choose(Loc.ParseStored(Settings.Language)); InitializeComponent(); Title = Loc.Get("app.name"); Loc.Changed += LanguageChanged; Theme.Attach(this); Theme.Apply(Settings.Theme); _renders = new(Dispatcher, RenderPanel);
+        Loc.Choose(Loc.ParseStored(Settings.Language)); InitializeComponent(); Width = PanelView.ShellWidth; Title = Loc.Get("app.name"); Loc.Changed += LanguageChanged; Theme.Attach(this); Theme.Apply(Settings.Theme); _renders = new(Dispatcher, RenderPanel);
         _configuredApps = AppCatalog.LoadOverrides(Path.Combine(AppPaths.Root, "apps.json"), out var appsNotice);
         _catalog = AppCatalog.WithManual(_configuredApps, Settings.ManualAppPaths);
         _view.Apps = _apps.Visible;
         _apps.Changed += ApplicationsChanged;
         _appTimer = new(DispatcherPriority.Background, Dispatcher);
         _appTimer.Tick += (_, _) => RequestAppScan();
+        // Only the "3 minutes ago" texts depend on it; an unchanged panel skips the drawing.
+        _clockTimer = new(TimeSpan.FromSeconds(30), DispatcherPriority.Background, (_, _) => { if (IsPresented) _renders.Request(); }, Dispatcher);
         _foreground = new(path => AppDetector.Windows.Identify(_apps.Visible, path)?.Id ?? TargetApp.None);
         _conversations = ConversationService.CreateDefault(app => _apps.Has(app, AppCapability.Conversations));
         _projects = ProjectCatalog.CreateDefault(app => _apps.Has(app, AppCapability.Projects));
@@ -246,7 +248,7 @@ public partial class MainWindow : Window, IDisposable
     });
     private void RenderWork()
     {
-        _view.Groups = _work?.Named(RecentConversations) ?? [];
+        _view.Groups = _work?.ForPanel(RecentConversations) ?? [];
     }
     private void AttachWork()
     {
@@ -497,7 +499,7 @@ public partial class MainWindow : Window, IDisposable
         ActionOutcome? result = null;
         try
         {
-            _view.CloseApproval();
+            _view.ApprovalSent();
             _view.Busy = true; RenderPanel();
             result = await _runner.RunDetailedAsync(target, action, token => CheckInlineApproval(conversation, target, token));
         }
@@ -534,7 +536,7 @@ public partial class MainWindow : Window, IDisposable
     internal void ShowWork(string? key = null)
     {
         if ((!Settings.Division && key is null) || _work is not { } work) return;
-        if (_monitor?.IsVisible == true && key is null) { _monitor.Hide(); return; }
+        if (_monitor?.IsOpen == true && key is null) { _monitor.Dismiss(); return; }
         if (_monitor is null) { _monitor = new(work, this); _monitor.Closed += (_, _) => _monitor = null; }
         _monitor.Present(key);
     }
@@ -755,7 +757,7 @@ public partial class MainWindow : Window, IDisposable
     }
     public void Dispose()
     {
-        if (_disposed) return; _disposed = true; Loc.Changed -= LanguageChanged; _appTimer.Stop(); SavePosition(); _lifetime.Cancel(); _projectPolling?.Cancel(); _statusLifetime?.Cancel();
+        if (_disposed) return; _disposed = true; Loc.Changed -= LanguageChanged; _appTimer.Stop(); _clockTimer.Stop(); SavePosition(); _lifetime.Cancel(); _projectPolling?.Cancel(); _statusLifetime?.Cancel();
         _view.CloseApproval(); _view.CloseNewChatMenu(); _runner.BecameIdle -= RunnerIdle; _tracker?.Dispose(); _source?.RemoveHook(WindowMessage); _monitor?.Close(); _launcher?.Close(); _guide?.CloseFromHost();
         // The quota child is stopped first (up to 2 s); then work and conversation services are closed so their caches are written.
         AppShutdown.Run(_quotaRefresh, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5),

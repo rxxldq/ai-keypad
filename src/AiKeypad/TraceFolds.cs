@@ -31,6 +31,7 @@ internal sealed class FoldSnapshot
     public DateTimeOffset Activity { get; set; }
     public DateTimeOffset? Started { get; set; }
     public DateTimeOffset? Ended { get; set; }
+    public DateTimeOffset? Queued { get; set; }
     public DateTimeOffset? SessionStart { get; set; }
     public string Cwd { get; set; } = "";
     public long WhatOffset { get; set; } = -1;
@@ -238,7 +239,7 @@ internal sealed class ClaudeFold(bool progressOnly = false) : TraceFold
 {
     private string _turn = "", _model = "", _cwd = "", _what = "";
     private DateTimeOffset _activity = DateTimeOffset.MinValue;
-    private DateTimeOffset? _started;
+    private DateTimeOffset? _started, _queued;
     private long _whatOffset = -1;
     private List<PlanItem> _plan = [];
     private readonly List<PlanOffset> _lineage = [];
@@ -248,7 +249,7 @@ internal sealed class ClaudeFold(bool progressOnly = false) : TraceFold
     private readonly Queue<string> _seenOrder = new();
     private const int MaxCalls = 40, MaxLineage = 1500, MaxSeen = 8192;
 
-    internal override bool Wants(ReadOnlySpan<byte> line) => line.IndexOf("\"assistant\""u8) >= 0 || line.IndexOf("\"user\""u8) >= 0 || line.IndexOf("\"queue-operation\""u8) >= 0;
+    internal override bool Wants(ReadOnlySpan<byte> line) => line.IndexOf("\"assistant\""u8) >= 0 || line.IndexOf("\"user\""u8) >= 0 || line.IndexOf("\"queue-operation\""u8) >= 0 || line.IndexOf("\"queued_command\""u8) >= 0;
     internal override JsonElement? Project(JsonElement raw) => WorkMonitorParsing.ClaudeProjection(raw, !progressOnly, progressOnly);
 
     private bool FirstSighting(string id, string time)
@@ -288,12 +289,13 @@ internal sealed class ClaudeFold(bool progressOnly = false) : TraceFold
         foreach (var begin in Array(P(tool, "start"))) Mark(begin.ToString(), "in_progress");
     }
 
-    private void Reset() { _turn = ""; _model = ""; _plan = []; _lineage.Clear(); _lineageLost = false; _started = null; _cwd = ""; }
+    private void Reset() { _turn = ""; _model = ""; _plan = []; _lineage.Clear(); _lineageLost = false; _started = _queued = null; _cwd = ""; }
 
     internal override void Apply(JsonElement r, long start)
     {
         var type = S(r, "type");
         if (type == "work_monitor_gap") { Reset(); return; }
+        if (type == "queued") { _queued = ValidTime(ConversationRules.Time(S(r, "timestamp"))); return; }
         if (type == "agent_notice")
         {
             // Only the tool-use id and the final status are taken from a task notification; the latest one wins.
@@ -372,11 +374,11 @@ internal sealed class ClaudeFold(bool progressOnly = false) : TraceFold
     internal override WorkMonitorTrace ToTrace(DateTimeOffset now) =>
         new(_turn, _model, "", WorkStatus.Unknown, _activity, _plan.Select(i => new WorkMonitorStep(Safe(i.Content, 2000), Safe(i.Status, 60))).Take(100).ToArray(),
             _calls.Values.Select(c => c.Spawn).ToArray(), Limited, Damaged)
-        { StartedAt = _started, ProjectPath = _cwd, What = _what };
+        { StartedAt = _started, QueuedAt = _queued, ProjectPath = _cwd, What = _what };
 
     internal override FoldSnapshot Snapshot() => new()
     {
-        Turn = _turn, Model = _model, Activity = _activity, Started = _started, Cwd = _cwd, WhatOffset = _whatOffset,
+        Turn = _turn, Model = _model, Activity = _activity, Started = _started, Queued = _queued, Cwd = _cwd, WhatOffset = _whatOffset,
         Plan = _lineage.Select(l => new PlanOffset { Offset = l.Offset, Id = l.Id }).ToList(), PlanLost = _lineageLost,
         Spawns = _calls.Values.Select(c => new SpawnSnapshot { Call = c.Spawn.Call, Turn = c.Spawn.Turn, Offset = c.Offset, Child = c.Spawn.Child,
             ResolvedModel = c.Spawn.ResolvedModel, State = c.Spawn.State, EndedAt = c.Spawn.EndedAt }).ToList()
@@ -392,7 +394,7 @@ internal sealed class ClaudeFold(bool progressOnly = false) : TraceFold
     internal override bool Restore(FoldSnapshot s, string path)
     {
         if (s.PlanLost) return false;
-        _turn = s.Turn; _model = s.Model; _activity = s.Activity; _started = s.Started; _cwd = s.Cwd; _whatOffset = s.WhatOffset;
+        _turn = s.Turn; _model = s.Model; _activity = s.Activity; _started = s.Started; _queued = s.Queued; _cwd = s.Cwd; _whatOffset = s.WhatOffset;
         if (s.WhatOffset >= 0)
         {
             if (RecordReader.ReadAt(path, s.WhatOffset) is not { } raw || WorkMonitorParsing.ClaudeProjection(raw, true) is not { } user || S(user, "type") != "user") return false;

@@ -832,6 +832,10 @@ function mount() {
     document.title = t("page.title");
     document.querySelectorAll("[data-copy]").forEach(node => { node.textContent = t(node.dataset.copy); });
     document.querySelectorAll("[data-label]").forEach(node => { node.setAttribute("aria-label", t(node.dataset.label)); });
+    const shot = "./images/work-" + next + ".png";
+    byId("shot").src = shot;
+    byId("shot").alt = t("page.shotAlt");
+    byId("shot-link").href = shot;
     byId("lang-en").setAttribute("aria-pressed", String(next === "en"));
     byId("lang-zh").setAttribute("aria-pressed", String(next === "zh"));
     if (example) draft.value = t("page.example");

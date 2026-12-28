@@ -273,6 +273,7 @@ test("the page uses relative assets, one inline favicon, and the two GitHub link
       await access(new URL(url, base));
     }
   }
+  for (const language of ["en", "zh"]) await access(new URL("images/work-" + language + ".png", base));
   assert.deepEqual(external, links);
   assert.equal(icons.length, 1);
   assert.match(icons[0], /^<svg\b/);
